@@ -1,0 +1,153 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strings"
+
+	"github.com/fredele20/nimbus/internal/modules/ledger/model"
+	"github.com/fredele20/nimbus/internal/platform/database"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+var (
+	ErrInvalidAccount        = errors.New("invalid ledger account")
+	ErrInvalidIdempotencyKey = errors.New("invalid idempotency key")
+)
+
+var currencyPattern = regexp.MustCompile(`^[A-Z]{3}$`)
+
+type Repository interface {
+	CreateAccount(ctx context.Context, account *model.Account) error
+	FindAccountByID(ctx context.Context, accountID uuid.UUID) (model.Account, error)
+	FindAccountByWalletID(ctx context.Context, walletID uuid.UUID) (model.Account, error)
+	FindTransactionByID(ctx context.Context, transactionID uuid.UUID) (model.Transaction, error)
+	FindTransactionByIdempotencyKey(ctx context.Context, key string) (model.Transaction, error)
+	FindEntriesByTransactionID(ctx context.Context, transactionID uuid.UUID) ([]model.Entry, error)
+}
+
+type repository struct {
+	accounts     *database.Repository[model.Account]
+	transactions *database.Repository[model.Transaction]
+	entries      *database.Repository[model.Entry]
+	db           *gorm.DB
+}
+
+func New(db *gorm.DB) Repository {
+	return &repository{
+		accounts:     database.NewRepository[model.Account](db),
+		transactions: database.NewRepository[model.Transaction](db),
+		entries:      database.NewRepository[model.Entry](db),
+		db:           db,
+	}
+}
+
+func (r *repository) CreateAccount(ctx context.Context, account *model.Account) error {
+	if account == nil {
+		return ErrInvalidAccount
+	}
+
+	hasWallet := account.WalletID != nil
+	hasCode := account.Code != nil
+
+	if hasWallet == hasCode {
+		return ErrInvalidAccount
+	}
+
+	if hasWallet {
+		if *account.WalletID == uuid.Nil {
+			return ErrInvalidAccount
+		}
+
+		if account.AccountType != model.AccountTypeLiability {
+			return ErrInvalidAccount
+		}
+	}
+
+	if hasCode {
+		code := strings.TrimSpace(*account.Code)
+
+		if code == "" {
+			return ErrInvalidAccount
+		}
+
+		account.Code = &code
+	}
+
+	if !currencyPattern.MatchString(account.Currency) {
+		return ErrInvalidAccount
+	}
+
+	switch account.AccountType {
+	case model.AccountTypeAsset,
+		model.AccountTypeLiability,
+		model.AccountTypeEquity,
+		model.AccountTypeRevenue,
+		model.AccountTypeExpense:
+	default:
+		return ErrInvalidAccount
+	}
+
+	if account.Status == "" {
+		account.Status = model.AccountStatusActive
+	}
+
+	if account.Status != model.AccountStatusActive &&
+		account.Status != model.AccountStatusClosed {
+		return ErrInvalidAccount
+	}
+
+	return r.accounts.Create(ctx, account)
+}
+
+func (r *repository) FindAccountByID(ctx context.Context, accountID uuid.UUID) (model.Account, error) {
+	if accountID == uuid.Nil {
+		return model.Account{}, ErrInvalidAccount
+	}
+
+	return r.accounts.FindOneByID(ctx, accountID)
+}
+
+func (r *repository) FindAccountByWalletID(ctx context.Context, walletID uuid.UUID) (model.Account, error) {
+	if walletID == uuid.Nil {
+		return model.Account{}, ErrInvalidAccount
+	}
+
+	return r.accounts.FindOne(ctx, "wallet_id = ?", walletID)
+}
+
+func (r *repository) FindEntriesByTransactionID(ctx context.Context, transactionID uuid.UUID) ([]model.Entry, error) {
+	if transactionID == uuid.Nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+
+	return r.entries.FindMany(
+		ctx,
+		"transaction_id = ?",
+		transactionID,
+	)
+}
+
+func (r *repository) FindTransactionByID(ctx context.Context, transactionID uuid.UUID) (model.Transaction, error) {
+	if transactionID == uuid.Nil {
+		return model.Transaction{}, gorm.ErrRecordNotFound
+	}
+
+	return r.transactions.FindOneByID(ctx, transactionID)
+}
+
+func (r *repository) FindTransactionByIdempotencyKey(ctx context.Context, key string) (model.Transaction, error) {
+	key = strings.TrimSpace(key)
+
+	if key == "" || len(key) > 255 {
+		return model.Transaction{}, ErrInvalidIdempotencyKey
+	}
+
+	return r.transactions.FindOne(
+		ctx,
+		"idempotency_key = ?",
+		key,
+	)
+}
