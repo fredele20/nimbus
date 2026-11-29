@@ -15,6 +15,8 @@ import (
 var (
 	ErrInvalidAccount        = errors.New("invalid ledger account")
 	ErrInvalidIdempotencyKey = errors.New("invalid idempotency key")
+	ErrInvalidWalletID       = errors.New("invalid wallet ID")
+	ErrInvalidUserID         = errors.New("invalid user ID")
 )
 
 var currencyPattern = regexp.MustCompile(`^[A-Z]{3}$`)
@@ -26,12 +28,15 @@ type Repository interface {
 	FindTransactionByID(ctx context.Context, transactionID uuid.UUID) (model.Transaction, error)
 	FindTransactionByIdempotencyKey(ctx context.Context, key string) (model.Transaction, error)
 	FindEntriesByTransactionID(ctx context.Context, transactionID uuid.UUID) ([]model.Entry, error)
+	FindAccountBalance(ctx context.Context, accountID uuid.UUID) (model.AccountBalance, error)
+	FindWalletBalance(ctx context.Context, walletID, userID uuid.UUID) (model.WalletBalance, error)
 }
 
 type repository struct {
 	accounts     *database.Repository[model.Account]
 	transactions *database.Repository[model.Transaction]
 	entries      *database.Repository[model.Entry]
+	balances     *database.Repository[model.AccountBalance]
 	db           *gorm.DB
 }
 
@@ -40,6 +45,7 @@ func New(db *gorm.DB) Repository {
 		accounts:     database.NewRepository[model.Account](db),
 		transactions: database.NewRepository[model.Transaction](db),
 		entries:      database.NewRepository[model.Entry](db),
+		balances:     database.NewRepository[model.AccountBalance](db),
 		db:           db,
 	}
 }
@@ -150,4 +156,51 @@ func (r *repository) FindTransactionByIdempotencyKey(ctx context.Context, key st
 		"idempotency_key = ?",
 		key,
 	)
+}
+
+func (r *repository) FindAccountBalance(ctx context.Context, accountID uuid.UUID) (model.AccountBalance, error) {
+	if accountID == uuid.Nil {
+		return model.AccountBalance{}, ErrInvalidAccount
+	}
+
+	return r.balances.FindOne(ctx, "account_id = ?", accountID)
+}
+
+func (r *repository) FindWalletBalance(ctx context.Context, walletID, userID uuid.UUID) (model.WalletBalance, error) {
+	var balance model.WalletBalance
+
+	if walletID == uuid.Nil {
+		return balance, ErrInvalidWalletID
+	}
+
+	if userID == uuid.Nil {
+		return balance, ErrInvalidUserID
+	}
+
+	result := r.db.WithContext(ctx).Table("wallets AS w").Select(`
+		w.id AS wallet_id,
+		a.id AS account_id,
+		w.currency,
+		b.credit_total_minor - b.debit_total_minor AS balance_minor,
+		b.version,
+		b.updated_at
+	`).
+		Joins(`
+		INNER JOIN ledger_accounts AS a
+			ON a.wallet_id = w.id
+	`).
+		Joins(`
+		INNER JOIN ledger_account_balances AS b
+			ON b.account_id = a.id
+	`).
+		Where("w.id = ?", walletID).
+		Where("w.user_id = ?", userID).
+		Where("w.deleted_at IS NULL").
+		Take(&balance)
+
+	if result.Error != nil {
+		return balance, result.Error
+	}
+
+	return balance, nil
 }
