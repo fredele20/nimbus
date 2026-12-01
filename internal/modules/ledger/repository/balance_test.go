@@ -44,7 +44,7 @@ func (s *LedgerRepositorySuite) TestWalletBalanceInitializedAutomatically() {
 
 	s.assertAccountBalance(account.ID, 0, 0, 0)
 
-	balance, err := s.repo.FindWalletBalance(s.ctx,	wallet.ID, userID)
+	balance, err := s.repo.FindWalletBalance(s.ctx, wallet.ID, userID)
 
 	s.Require().NoError(err)
 	s.Require().Equal(wallet.ID, balance.WalletID)
@@ -55,20 +55,15 @@ func (s *LedgerRepositorySuite) TestWalletBalanceInitializedAutomatically() {
 }
 
 func (s *LedgerRepositorySuite) TestFindNonexistentAccountBalance() {
-	_, err := s.repo.FindAccountBalance(
-		s.ctx,
-		uuid.New(),
-	)
+	_, err := s.repo.FindAccountBalance(s.ctx, uuid.New())
 
 	s.Require().ErrorIs(err, gorm.ErrRecordNotFound)
 }
 
 func (s *LedgerRepositorySuite) TestPendingTransactionDoesNotAffectBalance() {
-	debitAccount := s.createPlatformAccount("PENDING_BALANCE_DEBIT", "NGN", model.AccountTypeAsset,
-	)
+	debitAccount := s.createPlatformAccount("PENDING_BALANCE_DEBIT", "NGN", model.AccountTypeAsset)
 
-	creditAccount := s.createPlatformAccount("PENDING_BALANCE_CREDIT", "NGN", model.AccountTypeLiability,
-	)
+	creditAccount := s.createPlatformAccount("PENDING_BALANCE_CREDIT", "NGN", model.AccountTypeLiability)
 
 	transaction := s.createTransaction("pending-balance")
 

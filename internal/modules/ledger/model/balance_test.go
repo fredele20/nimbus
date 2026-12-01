@@ -52,8 +52,7 @@ func TestAccountBalance(t *testing.T) {
 
 			require.NoError(t, err)
 
-			require.True(t, result.Equal(decimal.NewFromInt(tt.expected)),
-			)
+			require.True(t, result.Equal(decimal.NewFromInt(tt.expected)))
 		})
 	}
 }
