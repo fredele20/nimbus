@@ -21,7 +21,7 @@ func New(repo repository.PostingRepository) Service {
 	}
 }
 
-func (s *service) Post(ctx context.Context,	request dto.PostingRequest) (dto.PostingResult, error) {
+func (s *service) Post(ctx context.Context, request dto.PostingRequest) (dto.PostingResult, error) {
 	request = request.Normalize()
 
 	if err := request.Validate(); err != nil {

@@ -109,7 +109,7 @@ func (r *postingRepository) Post(ctx context.Context, request dto.PostingRequest
 		update := tx.WithContext(ctx).
 			Model(&model.Transaction{}).
 			Where("id = ?", transaction.ID).
-			Where("status = ?",	model.TransactionStatusPending).
+			Where("status = ?", model.TransactionStatusPending).
 			Updates(map[string]any{
 				"status":    model.TransactionStatusPosted,
 				"posted_at": postedAt,
