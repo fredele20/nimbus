@@ -10,8 +10,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func (s *LedgerRepositorySuite) assertAccountBalance(accountID uuid.UUID, expectedDebit, expectedCredit, expectedVersion int64,
-) {
+func (s *LedgerRepositorySuite) assertAccountBalance(accountID uuid.UUID, expectedDebit, expectedCredit, expectedVersion int64) {
 	s.T().Helper()
 
 	balance, err := s.repo.FindAccountBalance(s.ctx, accountID)
