@@ -221,8 +221,7 @@ func (s *LedgerRepositorySuite) TestPostReorderedEntriesReplay() {
 
 	reordered := request.Normalize()
 
-	reordered.Entries[0], reordered.Entries[1] =
-		reordered.Entries[1], reordered.Entries[0]
+	reordered.Entries[0], reordered.Entries[1] = reordered.Entries[1], reordered.Entries[0]
 
 	second, err := repo.Post(s.ctx, reordered)
 
@@ -558,7 +557,7 @@ func (s *LedgerRepositorySuite) TestConcurrentCreditsDoNotLoseUpdates() {
 
 	requests := make([]dto.PostingRequest, 0, requestCount)
 
-	for i := 0; i < requestCount; i++ {
+	for range requestCount {
 		requests = append(requests, newPostingRequest(uuid.NewString(), "wallet_funding", settlement.ID, receiver.ID, amount))
 	}
 
