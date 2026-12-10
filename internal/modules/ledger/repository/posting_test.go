@@ -388,9 +388,7 @@ type concurrentPostingResult struct {
 	Err    error
 }
 
-func (s *LedgerRepositorySuite) runConcurrentPostings(
-	requests ...dto.PostingRequest,
-) []concurrentPostingResult {
+func (s *LedgerRepositorySuite) runConcurrentPostings(requests ...dto.PostingRequest) []concurrentPostingResult {
 	s.T().Helper()
 
 	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
