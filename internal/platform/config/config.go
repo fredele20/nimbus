@@ -28,6 +28,7 @@ func (s ServerConfig) Address() string {
 }
 
 type DatabaseConfig struct {
+	URL      string
 	Host     string
 	Port     int
 	User     string
@@ -37,6 +38,10 @@ type DatabaseConfig struct {
 }
 
 func (d DatabaseConfig) DSN() string {
+	if d.URL != "" {
+		return d.URL
+	}
+
 	return fmt.Sprintf(
 		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
 		d.Host,
