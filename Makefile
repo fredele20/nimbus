@@ -1,47 +1,122 @@
-APP_NAME=nimbus
+APP_NAME ?= nimbus
+ENV_FILE ?= .env
 
-.PHONY: run
+IMAGE_NAME ?= nimbus
+IMAGE_TAG ?= local
+
+DEV_COMPOSE = docker compose \
+	--env-file "$(ENV_FILE)" \
+	-f docker-compose.yml
+
+PROD_COMPOSE = docker compose \
+	--env-file .env.production \
+	-f docker-compose.prod.yml
+
+LOAD_ENV = set -a; . "./$(ENV_FILE)" || exit 1; set +a;
+
+.PHONY: run test vet build tidy \
+	up down logs ps postgres-up redis-up \
+	docker-build \
+	migrate-create migrate-up migrate-down migrate-version \
+	prod-up prod-down prod-pull prod-logs prod-ps
+
+
+# Application
+
 run:
-	go run ./cmd/api
+	@$(LOAD_ENV) go run ./cmd/api
 
-.PHONY: test
 test:
 	go test ./...
 
-.PHONY: tidy
+vet:
+	go vet ./...
+
+build:
+	mkdir -p bin
+	go build -o bin/$(APP_NAME)-api ./cmd/api
+
 tidy:
 	go mod tidy
 
-.PHONY: up
+
+# Development infrastructure
+
 up:
-	docker compose up -d
+	$(DEV_COMPOSE) up -d
 
-.PHONY: down
 down:
-	docker compose down
+	$(DEV_COMPOSE) --profile local-db --profile local-redis down
 
-.PHONY: logs
 logs:
-	docker compose logs -f
+	$(DEV_COMPOSE) logs -f
 
-.PHONY: migrate-create
+ps:
+	$(DEV_COMPOSE) ps
+
+postgres-up:
+	$(DEV_COMPOSE) --profile local-db up -d postgres
+
+redis-up:
+	$(DEV_COMPOSE) --profile local-redis up -d redis
+
+
+# Docker image
+
+docker-build:
+	docker build -t $(IMAGE_NAME):$(IMAGE_TAG) .
+
+
+# Database migrations
+
 migrate-create:
-	migrate create -ext sql -dir migrations -seq $(name)
+	@if [ -z "$(name)" ]; then \
+		echo "Usage: make migrate-create name=migration_name"; \
+		exit 1; \
+	fi
+	migrate create -ext sql -dir migrations -seq "$(name)"
 
-.PHONY: migrate-up
 migrate-up:
-	migrate -path migrations \
-		-database "postgres://postgres:postgres@localhost:5432/nimbus?sslmode=disable" \
-		up
+	@$(LOAD_ENV) \
+	url="$${DATABASE_DIRECT_URL:-$${DATABASE_URL}}"; \
+	if [ -z "$$url" ]; then \
+		echo "Database URL is required"; \
+		exit 1; \
+	fi; \
+	migrate -path migrations -database "$$url" up
 
-.PHONY: migrate-down
 migrate-down:
-	migrate -path migrations \
-		-database "postgres://postgres:postgres@localhost:5432/nimbus?sslmode=disable" \
-		down 1
+	@$(LOAD_ENV) \
+	url="$${DATABASE_DIRECT_URL:-$${DATABASE_URL}}"; \
+	if [ -z "$$url" ]; then \
+		echo "Database URL is required"; \
+		exit 1; \
+	fi; \
+	migrate -path migrations -database "$$url" down 1
 
-.PHONY: migrate-version
 migrate-version:
-	migrate -path migrations \
-		-database "postgres://postgres:postgres@localhost:5432/nimbus?sslmode=disable" \
-		version
+	@$(LOAD_ENV) \
+	url="$${DATABASE_DIRECT_URL:-$${DATABASE_URL}}"; \
+	if [ -z "$$url" ]; then \
+		echo "Database URL is required"; \
+		exit 1; \
+	fi; \
+	migrate -path migrations -database "$$url" version
+
+
+# Production deployment
+
+prod-pull:
+	$(PROD_COMPOSE) pull
+
+prod-up:
+	$(PROD_COMPOSE) up -d
+
+prod-down:
+	$(PROD_COMPOSE) down
+
+prod-logs:
+	$(PROD_COMPOSE) logs -f
+
+prod-ps:
+	$(PROD_COMPOSE) ps

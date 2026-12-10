@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/spf13/viper"
 )
@@ -18,7 +19,7 @@ func Load() (Config, error) {
 	if err := viper.ReadInConfig(); err != nil {
 		var configFileNotFound viper.ConfigFileNotFoundError
 
-		if !errors.As(err, &configFileNotFound) {
+		if !errors.Is(err, os.ErrNotExist) && !errors.As(err, &configFileNotFound) {
 			return Config{}, fmt.Errorf("read config: %w", err)
 		}
 	}
@@ -34,6 +35,7 @@ func Load() (Config, error) {
 			Port: viper.GetString(EnvAppPort),
 		},
 		Database: DatabaseConfig{
+			URL:      viper.GetString(EnvDatabaseURL),
 			Host:     viper.GetString(EnvDBHost),
 			Port:     viper.GetInt(EnvDBPort),
 			User:     viper.GetString(EnvDBUser),
@@ -83,12 +85,14 @@ func validate(cfg Config) error {
 		return errors.New("server port is required")
 	}
 
-	if cfg.Database.Host == "" {
-		return errors.New("database host is required")
-	}
+	if cfg.Database.URL == "" {
+		if cfg.Database.Host == "" {
+			return errors.New("database host is required")
+		}
 
-	if cfg.Database.Name == "" {
-		return errors.New("database name is required")
+		if cfg.Database.Name == "" {
+			return errors.New("database name is required")
+		}
 	}
 
 	if cfg.Redis.Host == "" {
