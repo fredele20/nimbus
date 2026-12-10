@@ -43,7 +43,7 @@ func (s *LedgerRepositorySuite) createPostingWallet() model.Account {
 	return s.createWalletAccount(wallet.ID, "NGN")
 }
 
-func (s *LedgerRepositorySuite) fundPostingWallet(accountID uuid.UUID, amount int64) {
+func (s *LedgerRepositorySuite) fundPostingWallet(accountID uuid.UUID, amount int64) (dto.PostingResult, error) {
 	s.T().Helper()
 
 	settlementAccount := s.createPlatformAccount("SETTLEMENT_"+uuid.NewString(), "NGN", model.AccountTypeAsset)
@@ -55,6 +55,8 @@ func (s *LedgerRepositorySuite) fundPostingWallet(accountID uuid.UUID, amount in
 	s.Require().NoError(err)
 	s.Require().False(result.Replayed)
 	s.Require().Equal(model.TransactionStatusPosted, result.Transaction.Status)
+
+	return result, err
 }
 
 func (s *LedgerRepositorySuite) assertPostingNotPersisted(key string) {
@@ -68,24 +70,15 @@ func (s *LedgerRepositorySuite) assertPostingNotPersisted(key string) {
 func (s *LedgerRepositorySuite) TestPostWalletFunding() {
 	walletAccount := s.createPostingWallet()
 
-	settlementAccount := s.createPlatformAccount("FUNDING_SETTLEMENT", "NGN", model.AccountTypeAsset)
-
-	repo := repository.NewPostingRepository(s.db)
-
-	request := newPostingRequest("wallet-funding", "wallet_funding", settlementAccount.ID, walletAccount.ID, 5000000)
-
-	result, err := repo.Post(s.ctx, request)
+	result, err := s.fundPostingWallet(walletAccount.ID, 5000000)
 
 	s.Require().NoError(err)
 	s.Require().False(result.Replayed)
 	s.Require().NotEqual(uuid.Nil, result.Transaction.ID)
 	s.Require().NotNil(result.Transaction.PostedAt)
 	s.Require().Len(result.Entries, 2)
-
 	s.Require().Equal(model.TransactionStatusPosted, result.Transaction.Status)
-
-	s.assertAccountBalance(settlementAccount.ID, 5000000, 0, 1)
-
+	s.assertAccountBalance(result.Entries[0].AccountID, 5000000, 0, 1)
 	s.assertAccountBalance(walletAccount.ID, 0, 5000000, 1)
 }
 
@@ -112,13 +105,13 @@ func (s *LedgerRepositorySuite) TestPostInsufficientFunds() {
 	sender := s.createPostingWallet()
 	receiver := s.createPostingWallet()
 
-	s.fundPostingWallet(sender.ID, 1000000)
-
-	repo := repository.NewPostingRepository(s.db)
+	result, err := s.fundPostingWallet(sender.ID, 1000000)
+	s.Require().NoError(err)
+	s.NotEmpty(result)
 
 	request := newPostingRequest("insufficient-funds", "internal_transfer", sender.ID, receiver.ID, 1500000)
 
-	_, err := repo.Post(s.ctx, request)
+	_, err = s.postingRepo.Post(s.ctx, request)
 
 	s.Require().ErrorIs(err, repository.ErrInsufficientFunds)
 
@@ -135,11 +128,9 @@ func (s *LedgerRepositorySuite) TestPostExactBalanceTransfer() {
 
 	s.fundPostingWallet(sender.ID, 1000000)
 
-	repo := repository.NewPostingRepository(s.db)
-
 	request := newPostingRequest("exact-balance-transfer", "internal_transfer", sender.ID, receiver.ID, 1000000)
 
-	_, err := repo.Post(s.ctx, request)
+	_, err := s.postingRepo.Post(s.ctx, request)
 
 	s.Require().NoError(err)
 
@@ -154,26 +145,22 @@ func (s *LedgerRepositorySuite) TestPostIdempotentReplay() {
 
 	s.fundPostingWallet(sender.ID, 1000000)
 
-	repo := repository.NewPostingRepository(s.db)
-
 	request := newPostingRequest("idempotent-transfer", "internal_transfer", sender.ID, receiver.ID, 300000)
 
-	first, err := repo.Post(s.ctx, request)
+	first, err := s.postingRepo.Post(s.ctx, request)
 
 	s.Require().NoError(err)
 	s.Require().False(first.Replayed)
 
-	second, err := repo.Post(s.ctx, request)
+	second, err := s.postingRepo.Post(s.ctx, request)
 
 	s.Require().NoError(err)
 	s.Require().True(second.Replayed)
 
 	s.Require().Equal(first.Transaction.ID, second.Transaction.ID)
-
 	s.Require().ElementsMatch(first.Entries, second.Entries)
 
 	s.assertAccountBalance(sender.ID, 300000, 1000000, 2)
-
 	s.assertAccountBalance(receiver.ID, 0, 300000, 1)
 }
 
@@ -183,20 +170,18 @@ func (s *LedgerRepositorySuite) TestPostIdempotencyConflict() {
 
 	s.fundPostingWallet(sender.ID, 1000000)
 
-	repo := repository.NewPostingRepository(s.db)
-
 	request := newPostingRequest("conflicting-transfer", "internal_transfer", sender.ID, receiver.ID, 300000)
 
-	_, err := repo.Post(s.ctx, request)
+	_, err := s.postingRepo.Post(s.ctx, request)
 
 	s.Require().NoError(err)
 
-	conflicting := request.Normalize()
+	conflicting := request
 
 	conflicting.Entries[0].AmountMinor = 400000
 	conflicting.Entries[1].AmountMinor = 400000
 
-	_, err = repo.Post(s.ctx, conflicting)
+	_, err = s.postingRepo.Post(s.ctx, conflicting)
 
 	s.Require().ErrorIs(err, repository.ErrIdempotencyConflict)
 
@@ -211,19 +196,16 @@ func (s *LedgerRepositorySuite) TestPostReorderedEntriesReplay() {
 
 	s.fundPostingWallet(sender.ID, 1000000)
 
-	repo := repository.NewPostingRepository(s.db)
-
 	request := newPostingRequest("reordered-transfer", "internal_transfer", sender.ID, receiver.ID, 300000)
 
-	first, err := repo.Post(s.ctx, request)
+	first, err := s.postingRepo.Post(s.ctx, request)
 
 	s.Require().NoError(err)
 
-	reordered := request.Normalize()
-
+	reordered := request
 	reordered.Entries[0], reordered.Entries[1] = reordered.Entries[1], reordered.Entries[0]
 
-	second, err := repo.Post(s.ctx, reordered)
+	second, err := s.postingRepo.Post(s.ctx, reordered)
 
 	s.Require().NoError(err)
 	s.Require().True(second.Replayed)
@@ -239,19 +221,25 @@ func (s *LedgerRepositorySuite) TestPostFrozenWallet() {
 
 	s.fundPostingWallet(sender.ID, 1000000)
 
-	err := s.db.Exec(`
+	wallet, err := s.walletRepo.FindByWalletID(s.ctx, *sender.WalletID)
+	s.Require().NoError(err)
+
+	err = s.db.Exec(`
 		UPDATE wallets
-		SET status = 'frozen'
+		SET
+		status = 'frozen',
+	        restriction_type = 'user',
+	        restricted_by = ?,
+	        restricted_at = NOW(),
+	        updated_at = NOW()
 		WHERE id = ?
-	`, *sender.WalletID).Error
+	`, wallet.UserID, wallet.ID).Error
 
 	s.Require().NoError(err)
 
-	repo := repository.NewPostingRepository(s.db)
-
 	request := newPostingRequest("frozen-wallet-transfer", "internal_transfer", sender.ID, receiver.ID, 300000)
 
-	_, err = repo.Post(s.ctx, request)
+	_, err = s.postingRepo.Post(s.ctx, request)
 
 	s.Require().ErrorIs(err, repository.ErrWalletUnavailable)
 
@@ -275,11 +263,9 @@ func (s *LedgerRepositorySuite) TestPostClosedLedgerAccount() {
 
 	s.Require().NoError(err)
 
-	repo := repository.NewPostingRepository(s.db)
-
 	request := newPostingRequest("closed-account-transfer", "internal_transfer", sender.ID, receiver.ID, 300000)
 
-	_, err = repo.Post(s.ctx, request)
+	_, err = s.postingRepo.Post(s.ctx, request)
 
 	s.Require().ErrorIs(err, repository.ErrLedgerAccountInactive)
 
@@ -297,11 +283,9 @@ func (s *LedgerRepositorySuite) TestPostAccountCurrencyMismatch() {
 
 	s.fundPostingWallet(sender.ID, 1000000)
 
-	repo := repository.NewPostingRepository(s.db)
-
 	request := newPostingRequest("currency-mismatch-posting", "internal_transfer", sender.ID, receiver.ID, 300000)
 
-	_, err := repo.Post(s.ctx, request)
+	_, err := s.postingRepo.Post(s.ctx, request)
 
 	s.Require().ErrorIs(err, repository.ErrAccountCurrencyMismatch)
 
@@ -317,11 +301,9 @@ func (s *LedgerRepositorySuite) TestPostNonexistentAccount() {
 
 	s.fundPostingWallet(sender.ID, 1000000)
 
-	repo := repository.NewPostingRepository(s.db)
-
 	request := newPostingRequest("nonexistent-account-posting", "internal_transfer", sender.ID, uuid.New(), 300000)
 
-	_, err := repo.Post(s.ctx, request)
+	_, err := s.postingRepo.Post(s.ctx, request)
 
 	s.Require().ErrorIs(err, repository.ErrLedgerAccountNotFound)
 
@@ -336,8 +318,6 @@ func (s *LedgerRepositorySuite) TestPostCombinedDebitsExceedBalance() {
 	receiverB := s.createPostingWallet()
 
 	s.fundPostingWallet(sender.ID, 1000000)
-
-	repo := repository.NewPostingRepository(s.db)
 
 	request := dto.PostingRequest{
 		IdempotencyKey:  "combined-debits",
@@ -370,7 +350,7 @@ func (s *LedgerRepositorySuite) TestPostCombinedDebitsExceedBalance() {
 		},
 	}
 
-	_, err := repo.Post(s.ctx, request)
+	_, err := s.postingRepo.Post(s.ctx, request)
 
 	s.Require().ErrorIs(err, repository.ErrInsufficientFunds)
 
@@ -386,59 +366,6 @@ type concurrentPostingResult struct {
 	Key    string
 	Result dto.PostingResult
 	Err    error
-}
-
-func (s *LedgerRepositorySuite) runConcurrentPostings(requests ...dto.PostingRequest) []concurrentPostingResult {
-	s.T().Helper()
-
-	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
-	defer cancel()
-
-	repo := repository.NewPostingRepository(s.db)
-
-	start := make(chan struct{})
-
-	results := make(chan concurrentPostingResult, len(requests))
-
-	var ready sync.WaitGroup
-	var workers sync.WaitGroup
-
-	ready.Add(len(requests))
-	workers.Add(len(requests))
-
-	for _, request := range requests {
-		go func(request dto.PostingRequest) {
-			defer workers.Done()
-
-			ready.Done()
-
-			<-start
-
-			result, err := repo.Post(ctx, request)
-
-			results <- concurrentPostingResult{
-				Key:    request.IdempotencyKey,
-				Result: result,
-				Err:    err,
-			}
-		}(request)
-	}
-
-	ready.Wait()
-
-	close(start)
-
-	workers.Wait()
-
-	close(results)
-
-	output := make([]concurrentPostingResult, 0, len(requests))
-
-	for result := range results {
-		output = append(output, result)
-	}
-
-	return output
 }
 
 func (s *LedgerRepositorySuite) TestConcurrentTransfersPreventDoubleSpending() {
@@ -573,4 +500,55 @@ func (s *LedgerRepositorySuite) TestConcurrentCreditsDoNotLoseUpdates() {
 	s.assertAccountBalance(receiver.ID, 0, expectedTotal, int64(requestCount))
 
 	s.assertAccountBalance(settlement.ID, expectedTotal, 0, int64(requestCount))
+}
+
+func (s *LedgerRepositorySuite) runConcurrentPostings(requests ...dto.PostingRequest) []concurrentPostingResult {
+	s.T().Helper()
+
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+
+	start := make(chan struct{})
+
+	results := make(chan concurrentPostingResult, len(requests))
+
+	var ready sync.WaitGroup
+	var workers sync.WaitGroup
+
+	ready.Add(len(requests))
+	workers.Add(len(requests))
+
+	for _, request := range requests {
+		go func(request dto.PostingRequest) {
+			defer workers.Done()
+
+			ready.Done()
+
+			<-start
+
+			result, err := s.postingRepo.Post(ctx, request)
+
+			results <- concurrentPostingResult{
+				Key:    request.IdempotencyKey,
+				Result: result,
+				Err:    err,
+			}
+		}(request)
+	}
+
+	ready.Wait()
+
+	close(start)
+
+	workers.Wait()
+
+	close(results)
+
+	output := make([]concurrentPostingResult, 0, len(requests))
+
+	for result := range results {
+		output = append(output, result)
+	}
+
+	return output
 }

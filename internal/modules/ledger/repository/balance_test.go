@@ -16,15 +16,10 @@ func (s *LedgerRepositorySuite) assertAccountBalance(accountID uuid.UUID, expect
 	balance, err := s.repo.FindAccountBalance(s.ctx, accountID)
 
 	s.Require().NoError(err)
-
 	s.Require().Equal(accountID, balance.AccountID)
-
 	s.Require().True(balance.DebitTotalMinor.Equal(decimal.NewFromInt(expectedDebit)))
-
 	s.Require().True(balance.CreditTotalMinor.Equal(decimal.NewFromInt(expectedCredit)))
-
 	s.Require().Equal(expectedVersion, balance.Version)
-
 	s.Require().False(balance.UpdatedAt.IsZero())
 }
 
