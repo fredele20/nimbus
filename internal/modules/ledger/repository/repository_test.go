@@ -18,11 +18,12 @@ import (
 type LedgerRepositorySuite struct {
 	suite.Suite
 
-	db          *gorm.DB
-	repo        repository.Repository
-	walletRepo  walletRepository.Repository
-	postingRepo repository.PostingRepository
-	ctx         context.Context
+	db                 *gorm.DB
+	repo               repository.Repository
+	walletRepo         walletRepository.Repository
+	postingRepo        repository.PostingRepository
+	reconciliationRepo repository.ReconciliationRepository
+	ctx                context.Context
 }
 
 func TestLedgerRepositorySuite(t *testing.T) {
@@ -34,6 +35,7 @@ func (s *LedgerRepositorySuite) SetupSuite() {
 	s.repo = repository.New(s.db)
 	s.walletRepo = walletRepository.New(s.db)
 	s.postingRepo = repository.NewPostingRepository(s.db)
+	s.reconciliationRepo = repository.NewReconciliationRepository(s.db)
 	s.ctx = context.Background()
 }
 
