@@ -3,11 +3,17 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/fredele20/nimbus/internal/modules/ledger/model"
+	"github.com/fredele20/nimbus/internal/platform/database"
 	"gorm.io/gorm"
 )
+
+const reconciliationScanLockRetryInterval = 50 * time.Millisecond
+
+var errReconciliationScanLockUnavailable = errors.New("reconciliation scan lock unavailable")
 
 type ReconciliationRepository interface {
 	Reconcile(ctx context.Context) (model.ReconciliationReport, error)
@@ -22,48 +28,93 @@ func NewReconciliationRepository(db *gorm.DB) ReconciliationRepository {
 }
 
 func (r *reconciliationRepository) Reconcile(ctx context.Context) (model.ReconciliationReport, error) {
-	report := model.ReconciliationReport{
-		StartedAt:                time.Now().UTC(),
-		AccountDiscrepancies:     make([]model.AccountBalanceDiscrepancy, 0),
-		TransactionDiscrepancies: make([]model.TransactionDiscrepancy, 0),
-	}
-
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&model.Account{}).Count(&report.AccountsChecked).Error; err != nil {
-			return err
+	for {
+		if err := ctx.Err(); err != nil {
+			return model.ReconciliationReport{}, err
 		}
 
-		if err := tx.Model(&model.Transaction{}).
-			Where("status = ?", model.TransactionStatusPosted).Count(&report.TransactionsChecked).Error; err != nil {
-			return err
+		report := model.ReconciliationReport{
+			AccountDiscrepancies:     make([]model.AccountBalanceDiscrepancy, 0),
+			TransactionDiscrepancies: make([]model.TransactionDiscrepancy, 0),
 		}
 
-		accountDiscrepancies, err := r.reconcileAccountBalances(ctx, tx)
-		if err != nil {
-			return err
-		}
-		report.AccountDiscrepancies = accountDiscrepancies
+		err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			// Acquire the transaction-scoped scan lock before executing
+			// any reconciliation queries.
+			var acquired bool
 
-		transactionDiscrepancies, err := r.reconcilePostedTransactions(ctx, tx)
-		if err != nil {
-			return err
-		}
-		report.TransactionDiscrepancies = transactionDiscrepancies
+			if err := tx.Raw(
+				"SELECT pg_try_advisory_xact_lock(?)",
+				database.AdvisoryLockKeyLedgerReconciliationScan,
+			).Scan(&acquired).Error; err != nil {
+				return err
+			}
 
-		return nil
-	},
-		&sql.TxOptions{
+			if !acquired {
+				return errReconciliationScanLockUnavailable
+			}
+
+			// The scan lock has been acquired. Record the actual start
+			// of this successful reconciliation attempt.
+			report.StartedAt = time.Now().UTC()
+
+			if err := tx.Model(&model.Account{}).
+				Count(&report.AccountsChecked).Error; err != nil {
+				return err
+			}
+
+			if err := tx.Model(&model.Transaction{}).
+				Where("status = ?", model.TransactionStatusPosted).
+				Count(&report.TransactionsChecked).Error; err != nil {
+				return err
+			}
+
+			accountDiscrepancies, err := r.reconcileAccountBalances(ctx, tx)
+			if err != nil {
+				return err
+			}
+
+			report.AccountDiscrepancies = accountDiscrepancies
+
+			transactionDiscrepancies, err := r.reconcilePostedTransactions(ctx, tx)
+			if err != nil {
+				return err
+			}
+
+			report.TransactionDiscrepancies = transactionDiscrepancies
+
+			return nil
+		}, &sql.TxOptions{
 			Isolation: sql.LevelRepeatableRead,
 			ReadOnly:  true,
-		},
-	)
-	if err != nil {
-		return model.ReconciliationReport{}, err
+		})
+
+		if errors.Is(err, errReconciliationScanLockUnavailable) {
+			// The transaction has been rolled back. Wait before trying
+			// again with a completely new transaction and snapshot.
+			timer := time.NewTimer(reconciliationScanLockRetryInterval)
+
+			select {
+			case <-ctx.Done():
+				if !timer.Stop() {
+					<-timer.C
+				}
+
+				return model.ReconciliationReport{}, ctx.Err()
+
+			case <-timer.C:
+				continue
+			}
+		}
+
+		if err != nil {
+			return model.ReconciliationReport{}, err
+		}
+
+		report.CompletedAt = time.Now().UTC()
+
+		return report, nil
 	}
-
-	report.CompletedAt = time.Now().UTC()
-
-	return report, nil
 }
 
 func (r *reconciliationRepository) reconcileAccountBalances(ctx context.Context, tx *gorm.DB) ([]model.AccountBalanceDiscrepancy, error) {

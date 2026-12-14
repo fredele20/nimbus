@@ -8,6 +8,7 @@ import (
 	"github.com/fredele20/nimbus/internal/modules/ledger/dto"
 	"github.com/fredele20/nimbus/internal/modules/ledger/model"
 	"github.com/fredele20/nimbus/internal/modules/ledger/repository"
+	"github.com/fredele20/nimbus/internal/platform/database"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -489,4 +490,79 @@ func (s *LedgerRepositorySuite) TestReconcileCancelledContext() {
 	s.Require().ErrorIs(err, context.Canceled)
 
 	s.Require().Equal(model.ReconciliationReport{}, report)
+}
+
+func (s *LedgerRepositorySuite) TestReconcileRetriesWithFreshSnapshotAfterLockContention() {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	// Transaction A acquires the scan lock and keeps it until
+	// the test explicitly commits it.
+	lockingTx := s.db.Begin()
+	s.Require().NoError(lockingTx.Error)
+
+	var acquired bool
+	err := lockingTx.Raw(
+		"SELECT pg_try_advisory_xact_lock(?)",
+		database.AdvisoryLockKeyLedgerReconciliationScan,
+	).Scan(&acquired).Error
+
+	s.Require().NoError(err)
+	s.Require().True(acquired)
+
+	// Start reconciliation while Transaction A owns the lock.
+	type reconciliationResult struct {
+		report model.ReconciliationReport
+		err    error
+	}
+
+	resultCh := make(chan reconciliationResult, 1)
+
+	go func() {
+		report, err := s.reconciliationRepo.Reconcile(ctx)
+		resultCh <- reconciliationResult{
+			report: report,
+			err:    err,
+		}
+	}()
+
+	// Give the reconciliation goroutine time to encounter
+	// the held lock and enter its retry cycle.
+	time.Sleep(150 * time.Millisecond)
+
+	select {
+	case result := <-resultCh:
+		s.Require().NoError(result.err)
+		s.Fail("reconciliation completed while another transaction held the scan lock")
+
+	default:
+	}
+
+	// Insert an account after the first reconciliation attempt
+	// has encountered the lock contention.
+	code := "snapshot-test-" + uuid.NewString()
+
+	account := model.Account{
+		Code:        &code,
+		AccountType: model.AccountTypeAsset,
+		Currency:    "NGN",
+		Status:      model.AccountStatusActive,
+	}
+
+	s.Require().NoError(s.db.WithContext(ctx).Create(&account).Error)
+
+	// Releasing Transaction A releases its transaction-scoped
+	// advisory lock.
+	s.Require().NoError(lockingTx.Commit().Error)
+
+	// The retry must use a fresh transaction snapshot and see
+	// the account inserted above.
+	select {
+	case result := <-resultCh:
+		s.Require().NoError(result.err)
+		s.Require().Equal(int64(1), result.report.AccountsChecked)
+
+	case <-ctx.Done():
+		s.FailNow("reconciliation did not finish after the scan lock was released")
+	}
 }
