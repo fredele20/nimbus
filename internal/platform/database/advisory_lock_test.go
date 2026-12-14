@@ -30,16 +30,14 @@ func TestAdvisoryLocker(t *testing.T) {
 		err := locker.WithLock(ctx, key, func(ctx context.Context) error {
 			called = true
 			return nil
-		},
-		)
+		})
 
 		require.NoError(t, err)
 		require.True(t, called)
 
 		err = locker.WithLock(ctx, key, func(ctx context.Context) error {
 			return nil
-		},
-		)
+		})
 		require.NoError(t, err)
 	})
 
@@ -62,8 +60,7 @@ func TestAdvisoryLocker(t *testing.T) {
 				case <-ctx.Done():
 					return ctx.Err()
 				}
-			},
-			)
+			})
 		}()
 
 		defer func() {
@@ -84,8 +81,7 @@ func TestAdvisoryLocker(t *testing.T) {
 		err := locker.WithLock(ctx, key, func(ctx context.Context) error {
 			called = true
 			return nil
-		},
-		)
+		})
 
 		require.ErrorIs(t, err, database.ErrAdvisoryLockUnavailable)
 
@@ -99,15 +95,13 @@ func TestAdvisoryLocker(t *testing.T) {
 
 		err := locker.WithLock(ctx, key, func(ctx context.Context) error {
 			return expectedErr
-		},
-		)
+		})
 
 		require.ErrorIs(t, err, expectedErr)
 
 		err = locker.WithLock(ctx, key, func(ctx context.Context) error {
 			return nil
-		},
-		)
+		})
 
 		require.NoError(t, err)
 	})
@@ -120,15 +114,13 @@ func TestAdvisoryLocker(t *testing.T) {
 			cancel()
 
 			return ctx.Err()
-		},
-		)
+		})
 
 		require.ErrorIs(t, err, context.Canceled)
 
 		err = locker.WithLock(context.Background(), key, func(ctx context.Context) error {
 			return nil
-		},
-		)
+		})
 
 		require.NoError(t, err)
 	})
@@ -139,14 +131,12 @@ func TestAdvisoryLocker(t *testing.T) {
 		require.Panics(t, func() {
 			_ = locker.WithLock(ctx, key, func(ctx context.Context) error {
 				panic("unexpected execution panic")
-			},
-			)
+			})
 		})
 
 		err := locker.WithLock(ctx, key, func(ctx context.Context) error {
 			return nil
-		},
-		)
+		})
 
 		require.NoError(t, err)
 	})
@@ -160,8 +150,7 @@ func TestAdvisoryLocker(t *testing.T) {
 					return nil
 				},
 			)
-		},
-		)
+		})
 
 		require.NoError(t, err)
 	})

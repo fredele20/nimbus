@@ -35,7 +35,6 @@ func (l *advisoryLocker) WithLock(ctx context.Context, key int64, fn func(contex
 	if err != nil {
 		return fmt.Errorf("acquire advisory lock connection: %w", err)
 	}
-
 	defer conn.Close()
 
 	var acquired bool

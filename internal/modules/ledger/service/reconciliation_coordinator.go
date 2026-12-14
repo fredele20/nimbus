@@ -62,14 +62,10 @@ func (c *reconciliationCoordinator) Execute(ctx context.Context, trigger model.R
 	err := c.locker.WithLock(ctx, database.AdvisoryLockKeyLedgerReconciliation, func(lockCtx context.Context) error {
 		var executionErr error
 
-		result, executionErr = c.execute(
-			lockCtx,
-			trigger,
-		)
+		result, executionErr = c.execute(lockCtx, trigger)
 
 		return executionErr
-	},
-	)
+	})
 
 	if errors.Is(err, database.ErrAdvisoryLockUnavailable) {
 		c.logger.InfoContext(ctx, "reconciliation execution skipped", "reason", "another execution holds the lock", "trigger_type", trigger)

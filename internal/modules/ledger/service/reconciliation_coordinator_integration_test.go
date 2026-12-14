@@ -24,44 +24,22 @@ func TestReconciliationCoordinatorIntegration(t *testing.T) {
 		runRepo := repository.NewReconciliationRunRepository(db)
 		reconciliationRepo := repository.NewReconciliationRepository(db)
 
-		coordinator := newIntegrationCoordinator(
-			db,
-			runRepo,
-			reconciliationRepo,
-		)
+		coordinator := newIntegrationCoordinator(db, runRepo, reconciliationRepo)
 
-		result, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerManual,
-		)
+		result, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerManual)
 
 		require.NoError(t, err)
 		require.False(t, result.Skipped)
 		require.NotEqual(t, uuid.Nil, result.RunID)
-		require.Equal(
-			t,
-			model.ReconciliationRunStatusConsistent,
-			result.Status,
-		)
+		require.Equal(t, model.ReconciliationRunStatusConsistent, result.Status)
 		require.NotNil(t, result.Report)
 		require.True(t, result.Report.IsConsistent())
 
-		persistedRun, err := runRepo.FindRunByID(
-			context.Background(),
-			result.RunID,
-		)
+		persistedRun, err := runRepo.FindRunByID(context.Background(), result.RunID)
 
 		require.NoError(t, err)
-		require.Equal(
-			t,
-			model.ReconciliationRunStatusConsistent,
-			persistedRun.Status,
-		)
-		require.Equal(
-			t,
-			model.ReconciliationTriggerManual,
-			persistedRun.TriggerType,
-		)
+		require.Equal(t, model.ReconciliationRunStatusConsistent, persistedRun.Status)
+		require.Equal(t, model.ReconciliationTriggerManual, persistedRun.TriggerType)
 		require.NotNil(t, persistedRun.CompletedAt)
 	})
 
@@ -83,11 +61,7 @@ func TestReconciliationCoordinatorIntegration(t *testing.T) {
 		firstCoordinator := service.NewReconciliationCoordinator(
 			locker,
 			runRepo,
-			service.NewReconciliationService(
-				blockingRepo,
-				logger,
-				time.Minute,
-			),
+			service.NewReconciliationService(blockingRepo, logger, time.Minute),
 			logger,
 			time.Second*10,
 		)
@@ -95,11 +69,7 @@ func TestReconciliationCoordinatorIntegration(t *testing.T) {
 		secondCoordinator := service.NewReconciliationCoordinator(
 			locker,
 			runRepo,
-			service.NewReconciliationService(
-				reconciliationRepo,
-				logger,
-				time.Minute,
-			),
+			service.NewReconciliationService(reconciliationRepo, logger, time.Minute),
 			logger,
 			time.Second*10,
 		)
@@ -124,23 +94,14 @@ func TestReconciliationCoordinatorIntegration(t *testing.T) {
 		}
 
 		// The second coordinator must fail to acquire the same lock.
-		secondResult, err := secondCoordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerManual,
-		)
+		secondResult, err := secondCoordinator.Execute(context.Background(), model.ReconciliationTriggerManual)
 
 		require.NoError(t, err)
 		require.True(t, secondResult.Skipped)
-		require.Equal(
-			t,
-			"reconciliation already running",
-			secondResult.SkipReason,
-		)
+		require.Equal(t, "reconciliation already running", secondResult.SkipReason)
 
 		var runCount int64
-		require.NoError(t,
-			db.Model(&model.ReconciliationRun{}).Count(&runCount).Error,
-		)
+		require.NoError(t, db.Model(&model.ReconciliationRun{}).Count(&runCount).Error)
 		require.Equal(t, int64(1), runCount)
 
 		// Allow the first coordinator to finish and release its lock.
@@ -154,18 +115,11 @@ func TestReconciliationCoordinatorIntegration(t *testing.T) {
 		}
 
 		// The lock must have been released. A new execution should now work.
-		thirdResult, err := secondCoordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerManual,
-		)
+		thirdResult, err := secondCoordinator.Execute(context.Background(), model.ReconciliationTriggerManual)
 
 		require.NoError(t, err)
 		require.False(t, thirdResult.Skipped)
-		require.Equal(
-			t,
-			model.ReconciliationRunStatusConsistent,
-			thirdResult.Status,
-		)
+		require.Equal(t, model.ReconciliationRunStatusConsistent, thirdResult.Status)
 	})
 
 	t.Run("abandons stale running runs before starting a new run", func(t *testing.T) {
@@ -174,51 +128,27 @@ func TestReconciliationCoordinatorIntegration(t *testing.T) {
 		runRepo := repository.NewReconciliationRunRepository(db)
 		reconciliationRepo := repository.NewReconciliationRepository(db)
 
-		staleRun, err := runRepo.StartRun(
-			context.Background(),
-			model.ReconciliationTriggerScheduled,
-		)
+		staleRun, err := runRepo.StartRun(context.Background(), model.ReconciliationTriggerScheduled)
 		require.NoError(t, err)
 
-		coordinator := newIntegrationCoordinator(
-			db,
-			runRepo,
-			reconciliationRepo,
-		)
+		coordinator := newIntegrationCoordinator(db, runRepo, reconciliationRepo)
 
-		result, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerManual,
-		)
+		result, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerManual)
 
 		require.NoError(t, err)
 		require.False(t, result.Skipped)
 		require.NotEqual(t, staleRun.ID, result.RunID)
 
-		persistedStaleRun, err := runRepo.FindRunByID(
-			context.Background(),
-			staleRun.ID,
-		)
+		persistedStaleRun, err := runRepo.FindRunByID(context.Background(), staleRun.ID)
 
 		require.NoError(t, err)
-		require.Equal(
-			t,
-			model.ReconciliationRunStatusAbandoned,
-			persistedStaleRun.Status,
-		)
+		require.Equal(t, model.ReconciliationRunStatusAbandoned, persistedStaleRun.Status)
 		require.NotNil(t, persistedStaleRun.CompletedAt)
 
-		persistedNewRun, err := runRepo.FindRunByID(
-			context.Background(),
-			result.RunID,
-		)
+		persistedNewRun, err := runRepo.FindRunByID(context.Background(), result.RunID)
 
 		require.NoError(t, err)
-		require.Equal(
-			t,
-			model.ReconciliationRunStatusConsistent,
-			persistedNewRun.Status,
-		)
+		require.Equal(t, model.ReconciliationRunStatusConsistent, persistedNewRun.Status)
 	})
 }
 
@@ -263,11 +193,7 @@ func newIntegrationCoordinator(
 	return service.NewReconciliationCoordinator(
 		newIntegrationLocker(db),
 		runRepo,
-		service.NewReconciliationService(
-			reconciliationRepo,
-			logger,
-			time.Minute,
-		),
+		service.NewReconciliationService(reconciliationRepo, logger, time.Minute),
 		logger,
 		10*time.Second,
 	)
@@ -279,9 +205,7 @@ type blockingReconciliationRepository struct {
 	release chan struct{}
 }
 
-func (r *blockingReconciliationRepository) Reconcile(
-	ctx context.Context,
-) (model.ReconciliationReport, error) {
+func (r *blockingReconciliationRepository) Reconcile(ctx context.Context) (model.ReconciliationReport, error) {
 	close(r.entered)
 
 	select {

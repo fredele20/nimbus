@@ -21,11 +21,7 @@ type advisoryLockerStub struct {
 	err error
 }
 
-func (s *advisoryLockerStub) WithLock(
-	ctx context.Context,
-	key int64,
-	fn func(context.Context) error,
-) error {
+func (s *advisoryLockerStub) WithLock(ctx context.Context, key int64, fn func(context.Context) error) error {
 	if s.err != nil {
 		return s.err
 	}
@@ -52,9 +48,7 @@ type reconciliationRunRepositoryStub struct {
 	failureReason string
 }
 
-func (s *reconciliationRunRepositoryStub) AbandonRunningRuns(
-	ctx context.Context,
-) (int64, error) {
+func (s *reconciliationRunRepositoryStub) AbandonRunningRuns(ctx context.Context) (int64, error) {
 	if s.abandonErr != nil {
 		return 0, s.abandonErr
 	}
@@ -62,10 +56,7 @@ func (s *reconciliationRunRepositoryStub) AbandonRunningRuns(
 	return s.abandoned, nil
 }
 
-func (s *reconciliationRunRepositoryStub) StartRun(
-	ctx context.Context,
-	trigger model.ReconciliationTriggerType,
-) (model.ReconciliationRun, error) {
+func (s *reconciliationRunRepositoryStub) StartRun(ctx context.Context, trigger model.ReconciliationTriggerType) (model.ReconciliationRun, error) {
 	s.started++
 
 	if s.startErr != nil {
@@ -83,11 +74,7 @@ func (s *reconciliationRunRepositoryStub) StartRun(
 	return s.run, nil
 }
 
-func (s *reconciliationRunRepositoryStub) CompleteRun(
-	ctx context.Context,
-	runID uuid.UUID,
-	report model.ReconciliationReport,
-) error {
+func (s *reconciliationRunRepositoryStub) CompleteRun(ctx context.Context, runID uuid.UUID, report model.ReconciliationReport) error {
 	s.completed++
 
 	if s.completeErr != nil {
@@ -109,11 +96,7 @@ func (s *reconciliationRunRepositoryStub) CompleteRun(
 	return nil
 }
 
-func (s *reconciliationRunRepositoryStub) FailRun(
-	ctx context.Context,
-	runID uuid.UUID,
-	reason string,
-) error {
+func (s *reconciliationRunRepositoryStub) FailRun(ctx context.Context, runID uuid.UUID, reason string) error {
 	s.failed++
 	s.failureReason = reason
 
@@ -127,10 +110,7 @@ func (s *reconciliationRunRepositoryStub) FailRun(
 	return nil
 }
 
-func (s *reconciliationRunRepositoryStub) FindRunByID(
-	ctx context.Context,
-	runID uuid.UUID,
-) (model.ReconciliationRun, error) {
+func (s *reconciliationRunRepositoryStub) FindRunByID(ctx context.Context, runID uuid.UUID) (model.ReconciliationRun, error) {
 	if s.findErr != nil {
 		return model.ReconciliationRun{}, s.findErr
 	}
@@ -148,10 +128,7 @@ type reconciliationServiceStub struct {
 	runID uuid.UUID
 }
 
-func (s *reconciliationServiceStub) ReconcileRun(
-	ctx context.Context,
-	runID uuid.UUID,
-) (model.ReconciliationReport, error) {
+func (s *reconciliationServiceStub) ReconcileRun(ctx context.Context, runID uuid.UUID) (model.ReconciliationReport, error) {
 	s.calls++
 	s.runID = runID
 
@@ -159,9 +136,7 @@ func (s *reconciliationServiceStub) ReconcileRun(
 }
 
 func newCoordinatorTestLogger() *slog.Logger {
-	return slog.New(
-		slog.NewTextHandler(io.Discard, nil),
-	)
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
 func newReconciliationCoordinator(
@@ -191,25 +166,14 @@ func TestReconciliationCoordinator(t *testing.T) {
 			},
 		}
 
-		coordinator := newReconciliationCoordinator(
-			&advisoryLockerStub{},
-			runRepo,
-			reconciliation,
-		)
+		coordinator := newReconciliationCoordinator(&advisoryLockerStub{}, runRepo, reconciliation)
 
-		result, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerScheduled,
-		)
+		result, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerScheduled)
 
 		require.NoError(t, err)
 		require.False(t, result.Skipped)
 		require.NotEqual(t, uuid.Nil, result.RunID)
-		require.Equal(
-			t,
-			model.ReconciliationRunStatusConsistent,
-			result.Status,
-		)
+		require.Equal(t, model.ReconciliationRunStatusConsistent, result.Status)
 
 		require.NotNil(t, result.Report)
 		require.EqualValues(t, 10, result.Report.AccountsChecked)
@@ -237,23 +201,12 @@ func TestReconciliationCoordinator(t *testing.T) {
 			err: service.ErrLedgerInconsistent,
 		}
 
-		coordinator := newReconciliationCoordinator(
-			&advisoryLockerStub{},
-			runRepo,
-			reconciliation,
-		)
+		coordinator := newReconciliationCoordinator(&advisoryLockerStub{}, runRepo, reconciliation)
 
-		result, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerManual,
-		)
+		result, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerManual)
 
 		require.ErrorIs(t, err, service.ErrLedgerInconsistent)
-		require.Equal(
-			t,
-			model.ReconciliationRunStatusInconsistent,
-			result.Status,
-		)
+		require.Equal(t, model.ReconciliationRunStatusInconsistent, result.Status)
 
 		require.NotNil(t, result.Report)
 		require.False(t, result.Report.IsConsistent())
@@ -275,18 +228,11 @@ func TestReconciliationCoordinator(t *testing.T) {
 			reconciliation,
 		)
 
-		result, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerScheduled,
-		)
+		result, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerScheduled)
 
 		require.NoError(t, err)
 		require.True(t, result.Skipped)
-		require.Equal(
-			t,
-			"reconciliation already running",
-			result.SkipReason,
-		)
+		require.Equal(t, "reconciliation already running", result.SkipReason)
 
 		require.Zero(t, runRepo.started)
 		require.Zero(t, reconciliation.calls)
@@ -304,23 +250,12 @@ func TestReconciliationCoordinator(t *testing.T) {
 			},
 		}
 
-		coordinator := newReconciliationCoordinator(
-			&advisoryLockerStub{},
-			runRepo,
-			reconciliation,
-		)
+		coordinator := newReconciliationCoordinator(&advisoryLockerStub{}, runRepo, reconciliation)
 
-		result, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerScheduled,
-		)
+		result, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerScheduled)
 
 		require.NoError(t, err)
-		require.Equal(
-			t,
-			model.ReconciliationRunStatusConsistent,
-			result.Status,
-		)
+		require.Equal(t, model.ReconciliationRunStatusConsistent, result.Status)
 		require.Equal(t, 1, runRepo.started)
 	})
 
@@ -333,16 +268,9 @@ func TestReconciliationCoordinator(t *testing.T) {
 
 		reconciliation := &reconciliationServiceStub{}
 
-		coordinator := newReconciliationCoordinator(
-			&advisoryLockerStub{},
-			runRepo,
-			reconciliation,
-		)
+		coordinator := newReconciliationCoordinator(&advisoryLockerStub{}, runRepo, reconciliation)
 
-		_, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerScheduled,
-		)
+		_, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerScheduled)
 
 		require.ErrorIs(t, err, expectedErr)
 		require.Zero(t, runRepo.started)
@@ -358,16 +286,9 @@ func TestReconciliationCoordinator(t *testing.T) {
 
 		reconciliation := &reconciliationServiceStub{}
 
-		coordinator := newReconciliationCoordinator(
-			&advisoryLockerStub{},
-			runRepo,
-			reconciliation,
-		)
+		coordinator := newReconciliationCoordinator(&advisoryLockerStub{}, runRepo, reconciliation)
 
-		_, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerScheduled,
-		)
+		_, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerScheduled)
 
 		require.ErrorIs(t, err, expectedErr)
 		require.Zero(t, reconciliation.calls)
@@ -382,23 +303,12 @@ func TestReconciliationCoordinator(t *testing.T) {
 			err: expectedErr,
 		}
 
-		coordinator := newReconciliationCoordinator(
-			&advisoryLockerStub{},
-			runRepo,
-			reconciliation,
-		)
+		coordinator := newReconciliationCoordinator(&advisoryLockerStub{}, runRepo, reconciliation)
 
-		result, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerScheduled,
-		)
+		result, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerScheduled)
 
 		require.ErrorIs(t, err, expectedErr)
-		require.Equal(
-			t,
-			model.ReconciliationRunStatusFailed,
-			result.Status,
-		)
+		require.Equal(t, model.ReconciliationRunStatusFailed, result.Status)
 		require.Equal(t, 1, runRepo.failed)
 		require.Zero(t, runRepo.completed)
 	})
@@ -417,23 +327,12 @@ func TestReconciliationCoordinator(t *testing.T) {
 			},
 		}
 
-		coordinator := newReconciliationCoordinator(
-			&advisoryLockerStub{},
-			runRepo,
-			reconciliation,
-		)
+		coordinator := newReconciliationCoordinator(&advisoryLockerStub{}, runRepo, reconciliation)
 
-		result, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerScheduled,
-		)
+		result, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerScheduled)
 
 		require.ErrorIs(t, err, persistenceErr)
-		require.Equal(
-			t,
-			model.ReconciliationRunStatusFailed,
-			result.Status,
-		)
+		require.Equal(t, model.ReconciliationRunStatusFailed, result.Status)
 
 		require.Equal(t, 1, runRepo.completed)
 		require.Equal(t, 1, runRepo.failed)
@@ -451,25 +350,14 @@ func TestReconciliationCoordinator(t *testing.T) {
 			err: executionErr,
 		}
 
-		coordinator := newReconciliationCoordinator(
-			&advisoryLockerStub{},
-			runRepo,
-			reconciliation,
-		)
+		coordinator := newReconciliationCoordinator(&advisoryLockerStub{}, runRepo, reconciliation)
 
-		result, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerScheduled,
-		)
+		result, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerScheduled)
 
 		require.ErrorIs(t, err, executionErr)
 		require.ErrorIs(t, err, finalizationErr)
 
-		require.Equal(
-			t,
-			model.ReconciliationRunStatusRunning,
-			result.Status,
-		)
+		require.Equal(t, model.ReconciliationRunStatusRunning, result.Status)
 	})
 
 	t.Run("invalid trigger is rejected", func(t *testing.T) {
@@ -477,22 +365,11 @@ func TestReconciliationCoordinator(t *testing.T) {
 
 		reconciliation := &reconciliationServiceStub{}
 
-		coordinator := newReconciliationCoordinator(
-			&advisoryLockerStub{},
-			runRepo,
-			reconciliation,
-		)
+		coordinator := newReconciliationCoordinator(&advisoryLockerStub{}, runRepo, reconciliation)
 
-		_, err := coordinator.Execute(
-			context.Background(),
-			model.ReconciliationTriggerType("invalid"),
-		)
+		_, err := coordinator.Execute(context.Background(), model.ReconciliationTriggerType("invalid"))
 
-		require.ErrorIs(
-			t,
-			err,
-			repository.ErrInvalidReconciliationTrigger,
-		)
+		require.ErrorIs(t, err, repository.ErrInvalidReconciliationTrigger)
 
 		require.Zero(t, runRepo.started)
 	})
