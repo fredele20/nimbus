@@ -18,12 +18,13 @@ import (
 type LedgerRepositorySuite struct {
 	suite.Suite
 
-	db                 *gorm.DB
-	repo               repository.Repository
-	walletRepo         walletRepository.Repository
-	postingRepo        repository.PostingRepository
-	reconciliationRepo repository.ReconciliationRepository
-	ctx                context.Context
+	db                    *gorm.DB
+	repo                  repository.Repository
+	walletRepo            walletRepository.Repository
+	postingRepo           repository.PostingRepository
+	reconciliationRepo    repository.ReconciliationRepository
+	reconciliationRunRepo repository.ReconciliationRunRepository
+	ctx                   context.Context
 }
 
 func TestLedgerRepositorySuite(t *testing.T) {
@@ -36,21 +37,24 @@ func (s *LedgerRepositorySuite) SetupSuite() {
 	s.walletRepo = walletRepository.New(s.db)
 	s.postingRepo = repository.NewPostingRepository(s.db)
 	s.reconciliationRepo = repository.NewReconciliationRepository(s.db)
+	s.reconciliationRunRepo = repository.NewReconciliationRunRepository(s.db)
 	s.ctx = context.Background()
 }
 
 func (s *LedgerRepositorySuite) SetupTest() {
-	err := s.db.Exec(`
-		TRUNCATE TABLE
-			ledger_entries,
-			ledger_transactions,
-			ledger_accounts,
-			wallets,
-			users
-		CASCADE
-	`).Error
-
-	s.Require().NoError(err)
+	s.Require().NoError(
+		s.db.Exec(`
+			TRUNCATE TABLE
+				ledger_reconciliation_discrepancies,
+				ledger_reconciliation_runs,
+				ledger_entries,
+				ledger_transactions,
+				ledger_accounts,
+				wallets,
+				users
+			CASCADE
+		`).Error,
+	)
 }
 
 func (s *LedgerRepositorySuite) createUser() uuid.UUID {

@@ -18,6 +18,7 @@ var ErrLedgerInconsistent = errors.New("ledger reconciliation detected inconsist
 
 type ReconciliationService interface {
 	Reconcile(ctx context.Context) (model.ReconciliationReport, error)
+	ReconcileRun(ctx context.Context, runID uuid.UUID) (model.ReconciliationReport, error)
 }
 
 type reconciliationService struct {
@@ -46,12 +47,14 @@ func NewReconciliationService(
 }
 
 func (r *reconciliationService) Reconcile(ctx context.Context) (model.ReconciliationReport, error) {
+	return r.ReconcileRun(ctx, uuid.New())
+}
+
+func (r *reconciliationService) ReconcileRun(ctx context.Context, runID uuid.UUID) (model.ReconciliationReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 
-	runID := uuid.NewString()
-
-	logger := r.logger.With("reconciliation_id", runID)
+	logger := r.logger.With("reconciliation_id", runID.String())
 
 	startedAt := time.Now()
 
@@ -117,7 +120,6 @@ func (r *reconciliationService) logDiscrepancies(ctx context.Context, logger *sl
 	for _, issue := range report.TransactionDiscrepancies {
 		if logged >= maxLoggedDiscrepancies {
 			break
-
 		}
 
 		logger.ErrorContext(
