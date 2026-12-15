@@ -1,6 +1,9 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 type Config struct {
 	App      AppConfig
@@ -9,6 +12,7 @@ type Config struct {
 	Redis    RedisConfig
 	Logger   LoggerConfig
 	JWT      JWTConfig
+	Worker   WorkerConfig
 }
 
 type AppConfig struct {
@@ -68,4 +72,9 @@ type LoggerConfig struct {
 
 type JWTConfig struct {
 	Secret string
+}
+
+// WorkerConfig contains configurations used by background workers
+type WorkerConfig struct {
+	LedgerReconciliationInterval time.Duration
 }

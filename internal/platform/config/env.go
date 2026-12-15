@@ -19,4 +19,6 @@ const (
 	EnvLogLevel = "LOG_LEVEL"
 
 	EnvJWTSecret = "JWT_SECRET"
+
+	EnvLedgerReconciliationInterval = "LEDGER_RECONCILIATION_INTERVAL"
 )

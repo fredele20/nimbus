@@ -8,15 +8,46 @@ import (
 	"github.com/spf13/viper"
 )
 
+// Load loads and validates configurations required by the HTTP API
 func Load() (Config, error) {
-	viper.SetConfigFile(".env")
-	viper.SetConfigType("env")
-	viper.AutomaticEnv()
+	cfg, err := loadConfig()
+	if err != nil {
+		return Config{}, err
+	}
 
-	// Ignore missing .env file.
-	// This allows configuration to come entirely from
-	// environment variables in production.
-	if err := viper.ReadInConfig(); err != nil {
+	if err := validateAPI(cfg); err != nil {
+		return Config{}, err
+	}
+
+	return cfg, nil
+}
+
+// LoadWorker loads and validates configuration required by background workers
+func LoadWorker() (Config, error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return Config{}, err
+	}
+
+	if err := validateWorker(cfg); err != nil {
+		return Config{}, err
+	}
+
+	return cfg, nil
+}
+
+// loadConfig performs shared configuration loading.
+// Executable-specific validation happens in Load and LoadWorker
+func loadConfig() (Config, error) {
+	v := viper.New()
+
+	v.SetConfigFile(".env")
+	v.SetConfigType("env")
+	v.AutomaticEnv()
+
+	// Ignore a missing .env file
+	// Production environments can provide configuaration entirely through environment variables
+	if err := v.ReadInConfig(); err != nil {
 		var configFileNotFound viper.ConfigFileNotFoundError
 
 		if !errors.Is(err, os.ErrNotExist) && !errors.As(err, &configFileNotFound) {
@@ -24,75 +55,73 @@ func Load() (Config, error) {
 		}
 	}
 
-	setDefaults()
+	setDefaults(v)
 
 	cfg := Config{
 		App: AppConfig{
-			Env: viper.GetString(EnvApp),
+			Env: v.GetString(EnvApp),
 		},
 		Server: ServerConfig{
-			Host: viper.GetString(EnvAppHost),
-			Port: viper.GetString(EnvAppPort),
+			Host: v.GetString(EnvAppHost),
+			Port: v.GetString(EnvAppPort),
 		},
 		Database: DatabaseConfig{
-			URL:      viper.GetString(EnvDatabaseURL),
-			Host:     viper.GetString(EnvDBHost),
-			Port:     viper.GetInt(EnvDBPort),
-			User:     viper.GetString(EnvDBUser),
-			Password: viper.GetString(EnvDBPassword),
-			Name:     viper.GetString(EnvDBName),
-			SSLMode:  viper.GetString(EnvDBSSLMode),
+			URL:      v.GetString(EnvDatabaseURL),
+			Host:     v.GetString(EnvDBHost),
+			Port:     v.GetInt(EnvDBPort),
+			User:     v.GetString(EnvDBUser),
+			Password: v.GetString(EnvDBPassword),
+			Name:     v.GetString(EnvDBName),
+			SSLMode:  v.GetString(EnvDBSSLMode),
 		},
 		Redis: RedisConfig{
-			Host: viper.GetString(EnvRedisHost),
-			Port: viper.GetInt(EnvRedisPort),
+			Host: v.GetString(EnvRedisHost),
+			Port: v.GetInt(EnvRedisPort),
 		},
 		Logger: LoggerConfig{
-			Level: viper.GetString(EnvLogLevel),
+			Level: v.GetString(EnvLogLevel),
 		},
 		JWT: JWTConfig{
-			Secret: viper.GetString(EnvJWTSecret),
+			Secret: v.GetString(EnvJWTSecret),
 		},
-	}
-
-	if err := validate(cfg); err != nil {
-		return Config{}, err
+		Worker: WorkerConfig{
+			LedgerReconciliationInterval: v.GetDuration(
+				EnvLedgerReconciliationInterval,
+			),
+		},
 	}
 
 	return cfg, nil
 }
 
-func setDefaults() {
-	viper.SetDefault(EnvAppHost, "0.0.0.0")
-	viper.SetDefault(EnvAppPort, "8080")
-	viper.SetDefault(EnvApp, "development")
+func setDefaults(v *viper.Viper) {
+	v.SetDefault(EnvAppHost, "0.0.0.0")
+	v.SetDefault(EnvAppPort, "8080")
+	v.SetDefault(EnvApp, "development")
 
-	viper.SetDefault(EnvDBHost, "localhost")
-	viper.SetDefault(EnvDBPort, 5432)
-	viper.SetDefault(EnvDBUser, "postgres")
-	viper.SetDefault(EnvDBPassword, "postgres")
-	viper.SetDefault(EnvDBName, "nimbus")
-	viper.SetDefault(EnvDBSSLMode, "disable")
+	v.SetDefault(EnvDBHost, "localhost")
+	v.SetDefault(EnvDBPort, 5432)
+	v.SetDefault(EnvDBUser, "postgres")
+	v.SetDefault(EnvDBPassword, "postgres")
+	v.SetDefault(EnvDBName, "nimbus")
+	v.SetDefault(EnvDBSSLMode, "disable")
 
-	viper.SetDefault(EnvRedisHost, "localhost")
-	viper.SetDefault(EnvRedisPort, 6379)
+	v.SetDefault(EnvRedisHost, "localhost")
+	v.SetDefault(EnvRedisPort, 6379)
 
-	viper.SetDefault(EnvLogLevel, "debug")
+	v.SetDefault(EnvLogLevel, "debug")
+
+	v.SetDefault(EnvLedgerReconciliationInterval, "24h")
 }
 
-func validate(cfg Config) error {
+// validateAPI validates the settings required by the HTTP API
+func validateAPI(cfg Config) error {
 	if cfg.Server.Port == "" {
 		return errors.New("server port is required")
 	}
 
-	if cfg.Database.URL == "" {
-		if cfg.Database.Host == "" {
-			return errors.New("database host is required")
-		}
-
-		if cfg.Database.Name == "" {
-			return errors.New("database name is required")
-		}
+	if err := validateDatabase(cfg.Database); err != nil {
+		return err
 	}
 
 	if cfg.Redis.Host == "" {
@@ -103,14 +132,52 @@ func validate(cfg Config) error {
 		return errors.New("jwt secret is required")
 	}
 
-	switch cfg.Logger.Level {
-	case "debug", "info", "warn", "error":
-	default:
+	if err := validateLogger(cfg.Logger); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// validateWorker validates settings required by background workers
+func validateWorker(cfg Config) error {
+	if err := validateDatabase(cfg.Database); err != nil {
+		return err
+	}
+
+	if err := validateLogger(cfg.Logger); err != nil {
+		return err
+	}
+
+	if cfg.Worker.LedgerReconciliationInterval <= 0 {
 		return fmt.Errorf(
-			"invalid log level %q: must be one of debug, info, warn, error",
-			cfg.Logger.Level,
+			"invalid ledger reconciliation interval %q: must be a positive duration such as 24h or 30m",
+			cfg.Worker.LedgerReconciliationInterval,
 		)
 	}
 
 	return nil
+}
+
+func validateDatabase(cfg DatabaseConfig) error {
+	if cfg.URL == "" {
+		if cfg.Host == "" {
+			return errors.New("database host is required")
+		}
+
+		if cfg.Name == "" {
+			return errors.New("database name is required")
+		}
+	}
+
+	return nil
+}
+
+func validateLogger(cfg LoggerConfig) error {
+	switch cfg.Level {
+	case "debug", "info", "warn", "error":
+		return nil
+	default:
+		return fmt.Errorf("invalid log level %q: must be one of debug, info, warn, error", cfg.Level)
+	}
 }
