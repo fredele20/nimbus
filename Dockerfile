@@ -16,13 +16,19 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 COPY . .
 
+# Build API and background worker.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go build \
         -trimpath \
         -ldflags="-s -w" \
         -o /out/api \
-        ./cmd/api
+        ./cmd/api && \
+    go build \
+        -trimpath \
+        -ldflags="-s -w" \
+        -o /out/worker \
+        ./cmd/worker
 
 
 # Runtime stage
@@ -45,10 +51,12 @@ RUN groupadd --gid 10001 nimbus && \
 WORKDIR /app
 
 COPY --from=builder /out/api /app/api
+COPY --from=builder /out/worker /app/worker
 COPY --from=builder /build/migrations /app/migrations
 
 USER 10001:10001
 
 EXPOSE 8080
 
+# Default process remains the API.
 CMD ["/app/api"]

@@ -14,7 +14,7 @@ PROD_COMPOSE = docker compose \
 
 LOAD_ENV = set -a; . "./$(ENV_FILE)" || exit 1; set +a;
 
-.PHONY: run test vet build tidy \
+.PHONY: run run-worker test vet build build-api build-worker tidy \
 	up down logs ps postgres-up redis-up \
 	docker-build \
 	migrate-create migrate-up migrate-down migrate-version \
@@ -26,15 +26,24 @@ LOAD_ENV = set -a; . "./$(ENV_FILE)" || exit 1; set +a;
 run:
 	@$(LOAD_ENV) go run ./cmd/api
 
+run-worker:
+	@$(LOAD_ENV) go run ./cmd/worker
+
 test:
 	go test ./...
 
 vet:
 	go vet ./...
 
-build:
+build: build-api build-worker
+
+build-api:
 	mkdir -p bin
 	go build -o bin/$(APP_NAME)-api ./cmd/api
+
+build-worker:
+	mkdir -p bin
+	go build -o bin/$(APP_NAME)-worker ./cmd/worker
 
 tidy:
 	go mod tidy
