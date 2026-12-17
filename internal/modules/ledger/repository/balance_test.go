@@ -32,9 +32,7 @@ func (s *LedgerRepositorySuite) TestBalanceInitializedAutomatically() {
 func (s *LedgerRepositorySuite) TestWalletBalanceInitializedAutomatically() {
 	userID := s.createUser()
 
-	wallet := s.createWallet(userID, "NGN")
-
-	account := s.createWalletAccount(wallet.ID, "NGN")
+	wallet, account := s.createWallet(userID, "NGN")
 
 	s.assertAccountBalance(account.ID, 0, 0, 0)
 
@@ -141,12 +139,8 @@ func (s *LedgerRepositorySuite) TestWalletFundingAndTransferBalances() {
 	aliceID := s.createUser()
 	bobID := s.createUser()
 
-	aliceWallet := s.createWallet(aliceID, "NGN")
-	bobWallet := s.createWallet(bobID, "NGN")
-
-	aliceAccount := s.createWalletAccount(aliceWallet.ID, "NGN")
-
-	bobAccount := s.createWalletAccount(bobWallet.ID, "NGN")
+	aliceWallet, aliceAccount := s.createWallet(aliceID, "NGN")
+	bobWallet, bobAccount := s.createWallet(bobID, "NGN")
 
 	settlementAccount := s.createPlatformAccount("BALANCE_NGN_SETTLEMENT", "NGN", model.AccountTypeAsset)
 
@@ -221,9 +215,7 @@ func (s *LedgerRepositorySuite) TestWalletBalanceEnforcesOwnership() {
 	ownerID := s.createUser()
 	anotherUserID := s.createUser()
 
-	wallet := s.createWallet(ownerID, "NGN")
-
-	s.createWalletAccount(wallet.ID, "NGN")
+	wallet, _ := s.createWallet(ownerID, "NGN")
 
 	_, err := s.repo.FindWalletBalance(s.ctx, wallet.ID, anotherUserID)
 
@@ -233,9 +225,7 @@ func (s *LedgerRepositorySuite) TestWalletBalanceEnforcesOwnership() {
 func (s *LedgerRepositorySuite) TestWalletBalanceExcludesDeletedWallet() {
 	userID := s.createUser()
 
-	wallet := s.createWallet(userID, "NGN")
-
-	s.createWalletAccount(wallet.ID, "NGN")
+	wallet, _ := s.createWallet(userID, "NGN")
 
 	err := s.db.Exec(`
 		UPDATE wallets

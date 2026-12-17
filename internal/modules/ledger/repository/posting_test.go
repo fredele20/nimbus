@@ -38,9 +38,9 @@ func (s *LedgerRepositorySuite) createPostingWallet() model.Account {
 	s.T().Helper()
 
 	userID := s.createUser()
-	wallet := s.createWallet(userID, "NGN")
+	_, account := s.createWallet(userID, "NGN")
 
-	return s.createWalletAccount(wallet.ID, "NGN")
+	return account
 }
 
 func (s *LedgerRepositorySuite) fundPostingWallet(accountID uuid.UUID, amount int64) (dto.PostingResult, error) {

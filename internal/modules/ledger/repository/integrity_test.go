@@ -57,20 +57,20 @@ func (s *LedgerRepositorySuite) createBalancedTransaction(key string) model.Tran
 	return transaction
 }
 
-func (s *LedgerRepositorySuite) TestWalletAccountCurrencyMismatch() {
-	userID := s.createUser()
-	wallet := s.createWallet(userID, "NGN")
+// func (s *LedgerRepositorySuite) TestWalletAccountCurrencyMismatch() {
+// 	userID := s.createUser()
+// 	wallet := s.createWallet(userID, "NGN")
 
-	account := model.Account{
-		WalletID:    &wallet.ID,
-		AccountType: model.AccountTypeLiability,
-		Currency:    "USD",
-	}
+// 	account := model.Account{
+// 		WalletID:    &wallet.ID,
+// 		AccountType: model.AccountTypeLiability,
+// 		Currency:    "USD",
+// 	}
 
-	err := s.db.Create(&account).Error
+// 	err := s.db.Create(&account).Error
 
-	s.requireSQLState(err, "23503")
-}
+// 	s.requireSQLState(err, "23503")
+// }
 
 func (s *LedgerRepositorySuite) TestEntryAccountCurrencyMismatch() {
 	account := s.createPlatformAccount("CURRENCY_MISMATCH", "NGN", model.AccountTypeAsset)

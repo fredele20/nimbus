@@ -78,7 +78,7 @@ func (s *LedgerRepositorySuite) createUser() uuid.UUID {
 	return userID
 }
 
-func (s *LedgerRepositorySuite) createWallet(userID uuid.UUID, currency string) walletModel.Wallet {
+func (s *LedgerRepositorySuite) createWallet(userID uuid.UUID, currency string) (walletModel.Wallet, ledgerModel.Account) {
 	wallet := walletModel.Wallet{
 		UserID:   userID,
 		Currency: currency,
@@ -89,7 +89,14 @@ func (s *LedgerRepositorySuite) createWallet(userID uuid.UUID, currency string) 
 	s.Require().NoError(err)
 	s.Require().NotEqual(uuid.Nil, wallet.ID)
 
-	return wallet
+	var account ledgerModel.Account
+	err = s.db.Raw(`
+		SELECT id, wallet_id, account_type, currency, status
+		FROM ledger_accounts
+		WHERE wallet_id = ?
+	`, wallet.ID).Scan(&account).Error
+
+	return wallet, account
 }
 
 func (s *LedgerRepositorySuite) createPlatformAccount(code string, currency string, accountType ledgerModel.AccountType) ledgerModel.Account {
@@ -165,9 +172,7 @@ func (s *LedgerRepositorySuite) TestCreatePlatformAccount() {
 
 func (s *LedgerRepositorySuite) TestCreateWalletLinkedAccount() {
 	userID := s.createUser()
-	wallet := s.createWallet(userID, "NGN")
-
-	account := s.createWalletAccount(wallet.ID, "NGN")
+	wallet, account := s.createWallet(userID, "NGN")
 
 	found, err := s.repo.FindAccountByWalletID(s.ctx, wallet.ID)
 
@@ -181,9 +186,7 @@ func (s *LedgerRepositorySuite) TestCreateWalletLinkedAccount() {
 
 func (s *LedgerRepositorySuite) TestDuplicateWalletAccount() {
 	userID := s.createUser()
-	wallet := s.createWallet(userID, "NGN")
-
-	s.createWalletAccount(wallet.ID, "NGN")
+	wallet, _ := s.createWallet(userID, "NGN")
 
 	duplicate := ledgerModel.Account{
 		WalletID:    &wallet.ID,
