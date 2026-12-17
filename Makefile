@@ -1,11 +1,14 @@
+
 APP_NAME ?= nimbus
 ENV_FILE ?= .env
+DEV_ENV_FILE ?= .env.local
 
 IMAGE_NAME ?= nimbus
 IMAGE_TAG ?= local
 
 DEV_COMPOSE = docker compose \
-	--env-file "$(ENV_FILE)" \
+	--env-file $(DEV_ENV_FILE) \
+	--profile local-redis \
 	-f docker-compose.yml
 
 PROD_COMPOSE = docker compose \
@@ -15,7 +18,7 @@ PROD_COMPOSE = docker compose \
 LOAD_ENV = set -a; . "./$(ENV_FILE)" || exit 1; set +a;
 
 .PHONY: run run-worker test vet build build-api build-worker tidy \
-	up down logs ps postgres-up redis-up \
+	up down logs ps redis-up \
 	docker-build \
 	migrate-create migrate-up migrate-down migrate-version \
 	prod-up prod-down prod-pull prod-logs prod-ps
@@ -52,10 +55,10 @@ tidy:
 # Development infrastructure
 
 up:
-	$(DEV_COMPOSE) up -d
+	$(DEV_COMPOSE) up -d --build
 
 down:
-	$(DEV_COMPOSE) --profile local-db --profile local-redis down
+	$(DEV_COMPOSE) down --remove-orphans
 
 logs:
 	$(DEV_COMPOSE) logs -f
@@ -63,11 +66,8 @@ logs:
 ps:
 	$(DEV_COMPOSE) ps
 
-postgres-up:
-	$(DEV_COMPOSE) --profile local-db up -d postgres
-
 redis-up:
-	$(DEV_COMPOSE) --profile local-redis up -d redis
+	$(DEV_COMPOSE) up -d redis
 
 
 # Docker image
@@ -87,27 +87,27 @@ migrate-create:
 
 migrate-up:
 	@$(LOAD_ENV) \
-	url="$${DATABASE_DIRECT_URL:-$${DATABASE_URL}}"; \
+	url="$${DATABASE_DIRECT_URL}"; \
 	if [ -z "$$url" ]; then \
-		echo "Database URL is required"; \
+		echo "DATABASE_DIRECT_URL is required"; \
 		exit 1; \
 	fi; \
 	migrate -path migrations -database "$$url" up
 
 migrate-down:
 	@$(LOAD_ENV) \
-	url="$${DATABASE_DIRECT_URL:-$${DATABASE_URL}}"; \
+	url="$${DATABASE_DIRECT_URL}"; \
 	if [ -z "$$url" ]; then \
-		echo "Database URL is required"; \
+		echo "DATABASE_DIRECT_URL is required"; \
 		exit 1; \
 	fi; \
 	migrate -path migrations -database "$$url" down 1
 
 migrate-version:
 	@$(LOAD_ENV) \
-	url="$${DATABASE_DIRECT_URL:-$${DATABASE_URL}}"; \
+	url="$${DATABASE_DIRECT_URL}"; \
 	if [ -z "$$url" ]; then \
-		echo "Database URL is required"; \
+		echo "DATABASE_DIRECT_URL is required"; \
 		exit 1; \
 	fi; \
 	migrate -path migrations -database "$$url" version

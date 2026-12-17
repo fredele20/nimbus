@@ -6,7 +6,16 @@ import (
 	"time"
 )
 
+func setWorkerTestEnvironment(t *testing.T) {
+	t.Helper()
+
+	t.Setenv(EnvDatabaseDirectURL, "postgres://test:test@localhost:5432/nimbus")
+	t.Setenv(EnvLedgerReconciliationInterval, "")
+}
+
 func TestLoadWorkerUsesDefaultReconciliationInterval(t *testing.T) {
+	setWorkerTestEnvironment(t)
+
 	cfg, err := LoadWorker()
 	if err != nil {
 		t.Fatalf("LoadWorker() error = %v", err)
@@ -15,11 +24,20 @@ func TestLoadWorkerUsesDefaultReconciliationInterval(t *testing.T) {
 	expected := 24 * time.Hour
 
 	if cfg.Worker.LedgerReconciliationInterval != expected {
-		t.Fatalf("expected default reconciliation interval %s, got %s", expected, cfg.Worker.LedgerReconciliationInterval)
+		t.Fatalf(
+			"expected default reconciliation interval %s, got %s",
+			expected,
+			cfg.Worker.LedgerReconciliationInterval,
+		)
+	}
+
+	if cfg.Database.URL != "postgres://test:test@localhost:5432/nimbus" {
+		t.Fatal("worker did not select the direct database URL")
 	}
 }
 
 func TestLoadWorkerUsesConfiguredReconciliationInterval(t *testing.T) {
+	setWorkerTestEnvironment(t)
 	t.Setenv(EnvLedgerReconciliationInterval, "45m")
 
 	cfg, err := LoadWorker()
@@ -28,12 +46,18 @@ func TestLoadWorkerUsesConfiguredReconciliationInterval(t *testing.T) {
 	}
 
 	expected := 45 * time.Minute
+
 	if cfg.Worker.LedgerReconciliationInterval != expected {
-		t.Fatalf("expected default reconciliation interval %s, got %s", expected, cfg.Worker.LedgerReconciliationInterval)
+		t.Fatalf(
+			"expected reconciliation interval %s, got %s",
+			expected,
+			cfg.Worker.LedgerReconciliationInterval,
+		)
 	}
 }
 
 func TestLoadWorkerRejectsInvalidReconciliationInterval(t *testing.T) {
+	setWorkerTestEnvironment(t)
 	t.Setenv(EnvLedgerReconciliationInterval, "invalid reconciliation time")
 
 	_, err := LoadWorker()

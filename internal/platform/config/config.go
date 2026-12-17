@@ -32,13 +32,14 @@ func (s ServerConfig) Address() string {
 }
 
 type DatabaseConfig struct {
-	URL      string
-	Host     string
-	Port     int
-	User     string
-	Password string
-	Name     string
-	SSLMode  string
+	URL       string
+	DirectURL string
+	Host      string
+	Port      int
+	User      string
+	Password  string
+	Name      string
+	SSLMode   string
 }
 
 func (d DatabaseConfig) DSN() string {

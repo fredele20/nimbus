@@ -29,6 +29,12 @@ func LoadWorker() (Config, error) {
 		return Config{}, err
 	}
 
+	if cfg.Database.DirectURL == "" {
+		return Config{}, errors.New("direct database URL is required by the worker")
+	}
+
+	cfg.Database.URL = cfg.Database.DirectURL
+
 	if err := validateWorker(cfg); err != nil {
 		return Config{}, err
 	}
@@ -38,19 +44,25 @@ func LoadWorker() (Config, error) {
 
 // loadConfig performs shared configuration loading.
 // Executable-specific validation happens in Load and LoadWorker
+
 func loadConfig() (Config, error) {
 	v := viper.New()
 
 	v.SetConfigFile(".env")
 	v.SetConfigType("env")
-	v.AutomaticEnv()
 
-	// Ignore a missing .env file
-	// Production environments can provide configuaration entirely through environment variables
+	// Explicitly bind environment variables.
+	// This allows OS environment variables to override .env values.
+	if err := bindEnvironment(v); err != nil {
+		return Config{}, fmt.Errorf("bind environment variables: %w", err)
+	}
+
+	// Read .env. Environment variables take precedence over file values.
 	if err := v.ReadInConfig(); err != nil {
 		var configFileNotFound viper.ConfigFileNotFoundError
 
-		if !errors.Is(err, os.ErrNotExist) && !errors.As(err, &configFileNotFound) {
+		if !errors.Is(err, os.ErrNotExist) &&
+			!errors.As(err, &configFileNotFound) {
 			return Config{}, fmt.Errorf("read config: %w", err)
 		}
 	}
@@ -66,13 +78,14 @@ func loadConfig() (Config, error) {
 			Port: v.GetString(EnvAppPort),
 		},
 		Database: DatabaseConfig{
-			URL:      v.GetString(EnvDatabaseURL),
-			Host:     v.GetString(EnvDBHost),
-			Port:     v.GetInt(EnvDBPort),
-			User:     v.GetString(EnvDBUser),
-			Password: v.GetString(EnvDBPassword),
-			Name:     v.GetString(EnvDBName),
-			SSLMode:  v.GetString(EnvDBSSLMode),
+			URL:       v.GetString(EnvDatabaseURL),
+			DirectURL: v.GetString(EnvDatabaseDirectURL),
+			Host:      v.GetString(EnvDBHost),
+			Port:      v.GetInt(EnvDBPort),
+			User:      v.GetString(EnvDBUser),
+			Password:  v.GetString(EnvDBPassword),
+			Name:      v.GetString(EnvDBName),
+			SSLMode:   v.GetString(EnvDBSSLMode),
 		},
 		Redis: RedisConfig{
 			Host: v.GetString(EnvRedisHost),
@@ -180,4 +193,35 @@ func validateLogger(cfg LoggerConfig) error {
 	default:
 		return fmt.Errorf("invalid log level %q: must be one of debug, info, warn, error", cfg.Level)
 	}
+}
+
+func bindEnvironment(v *viper.Viper) error {
+	keys := []string{
+		EnvAppHost,
+		EnvAppPort,
+		EnvApp,
+
+		EnvDatabaseURL,
+		EnvDatabaseDirectURL,
+		EnvDBHost,
+		EnvDBPort,
+		EnvDBUser,
+		EnvDBPassword,
+		EnvDBName,
+		EnvDBSSLMode,
+
+		EnvRedisHost,
+		EnvRedisPort,
+		EnvLogLevel,
+		EnvJWTSecret,
+		EnvLedgerReconciliationInterval,
+	}
+
+	for _, key := range keys {
+		if err := v.BindEnv(key); err != nil {
+			return fmt.Errorf("bind %s: %w", key, err)
+		}
+	}
+
+	return nil
 }

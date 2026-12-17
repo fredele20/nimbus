@@ -1,37 +1,13 @@
 name: nimbus
 
 services:
-  postgres:
-    image: postgres:17-alpine
-    container_name: nimbus-postgres
-    restart: unless-stopped
-
-    profiles:
-      - local-db
-
-    environment:
-      POSTGRES_DB: ${DB_NAME:-nimbus}
-      POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
-
-    ports:
-      - "127.0.0.1:${DB_PORT:-5432}:5432"
-
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   redis:
     image: redis:8-alpine
     container_name: nimbus-redis
     restart: unless-stopped
+
+    profiles:
+      - local-redis
 
     command:
       - redis-server
@@ -50,6 +26,46 @@ services:
       timeout: 5s
       retries: 5
 
+  api:
+    image: nimbus:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    command:
+      - /app/api
+
+    env_file:
+      - .env.local
+
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    init: true
+    stop_grace_period: 30s
+
+  worker:
+    image: nimbus:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    command:
+      - /app/worker
+
+    env_file:
+      - .env.local
+
+    init: true
+    stop_grace_period: 30s
+
 volumes:
-  postgres_data:
   redis_data:
