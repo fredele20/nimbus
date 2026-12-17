@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	auditModel "github.com/fredele20/nimbus/internal/modules/audit/model"
+	ledgerModel "github.com/fredele20/nimbus/internal/modules/ledger/model"
 	"github.com/fredele20/nimbus/internal/modules/wallet/model"
 	"github.com/fredele20/nimbus/internal/platform/database"
 	"github.com/google/uuid"
@@ -56,6 +57,29 @@ func New(db *gorm.DB) Repository {
 		Repository: database.NewRepository[model.Wallet](db),
 		db:         db,
 	}
+}
+
+func (r *repository) Create(ctx context.Context, wallet *model.Wallet) error {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(wallet).Error; err != nil {
+			return err
+		}
+
+		// Every customer wallet gets one corresponding liability account
+		account := ledgerModel.Account{
+			WalletID:    &wallet.ID,
+			AccountType: ledgerModel.AccountTypeLiability,
+			Currency:    wallet.Currency,
+			Status:      ledgerModel.AccountStatusActive,
+		}
+		if err := tx.Create(&account).Error; err != nil {
+			return fmt.Errorf("create wallet ledger account: %v", err)
+		}
+
+		return nil
+	})
+
+	return database.CheckUniqueConstraintErr(err)
 }
 
 func (r *repository) FindByID(ctx context.Context, walletID, userID uuid.UUID) (model.Wallet, error) {
@@ -170,13 +194,13 @@ func restrictionUpdate(restrictionCmd RestrictionCommand) (string, []any, error)
 			AND status = 'active'
 			AND restriction_type IS NULL
 		`, []any{
-				model.WalletStatusFrozen,
-				model.RestrictionTypeUser,
-				nil,
-				restrictionCmd.ActorID,
-				restrictionCmd.WalletID,
-				restrictionCmd.OwnerID,
-			}, nil
+			model.WalletStatusFrozen,
+			model.RestrictionTypeUser,
+			nil,
+			restrictionCmd.ActorID,
+			restrictionCmd.WalletID,
+			restrictionCmd.OwnerID,
+		}, nil
 	case ActionAdminFreeze:
 		reason := strings.TrimSpace(restrictionCmd.Reason)
 		if reason == "" {
@@ -192,13 +216,13 @@ func restrictionUpdate(restrictionCmd RestrictionCommand) (string, []any, error)
 					)
 				)
 			`, []any{
-				model.WalletStatusFrozen,
-				model.RestrictionTypeAdmin,
-				reason,
-				restrictionCmd.ActorID,
-				restrictionCmd.WalletID,
-				restrictionCmd.OwnerID,
-			}, nil
+			model.WalletStatusFrozen,
+			model.RestrictionTypeAdmin,
+			reason,
+			restrictionCmd.ActorID,
+			restrictionCmd.WalletID,
+			restrictionCmd.OwnerID,
+		}, nil
 
 	case ActionUserUnfreeze, ActionAdminUnfreeze:
 		restrictionType := model.RestrictionTypeUser
@@ -220,10 +244,10 @@ func restrictionUpdate(restrictionCmd RestrictionCommand) (string, []any, error)
 					AND status = 'frozen'
 					AND restriction_type = ?
 			`, []any{
-				restrictionCmd.WalletID,
-				restrictionCmd.OwnerID,
-				restrictionType,
-			}, nil
+			restrictionCmd.WalletID,
+			restrictionCmd.OwnerID,
+			restrictionType,
+		}, nil
 
 	default:
 		return "", nil, ErrInvalidAction

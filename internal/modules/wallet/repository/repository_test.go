@@ -86,11 +86,7 @@ func (s *RepositoryTestSuite) TestFindByUserAndCurrency() {
 	userID := s.createUser()
 	wallet := s.createWallet(userID, "NGN")
 
-	found, err := s.repo.FindByUserAndCurrency(
-		context.Background(),
-		userID,
-		"NGN",
-	)
+	found, err := s.repo.FindByUserAndCurrency(context.Background(), userID, "NGN")
 
 	s.Require().NoError(err)
 	s.Require().Equal(wallet.ID, found.ID)
@@ -305,4 +301,114 @@ func (s *RepositoryTestSuite) TestFindByIDReturnsNotFoundForUnknownWallet() {
 	)
 
 	s.Require().True(errors.Is(err, gorm.ErrRecordNotFound))
+}
+
+func (s *RepositoryTestSuite) TestCreateAlsoCreatesLiabilityLedgerAccount() {
+	ctx := context.Background()
+	userID := s.createUser()
+
+	wallet := model.Wallet{
+		UserID:   userID,
+		Currency: "NGN",
+	}
+
+	err := s.repo.Create(ctx, &wallet)
+	s.Require().NoError(err)
+
+	var account struct {
+		ID          uuid.UUID
+		WalletID    *uuid.UUID
+		AccountType string
+		Currency    string
+		Status      string
+	}
+
+	err = s.db.Raw(`
+		SELECT id, wallet_id, account_type, currency, status
+		FROM ledger_accounts
+		WHERE wallet_id = ?
+	`, wallet.ID).Scan(&account).Error
+
+	s.Require().NoError(err)
+	s.Require().NotEqual(uuid.Nil, account.ID)
+	s.Require().NotNil(account.WalletID)
+	s.Require().Equal(wallet.ID, *account.WalletID)
+	s.Require().Equal("liability", account.AccountType)
+	s.Require().Equal("NGN", account.Currency)
+	s.Require().Equal("active", account.Status)
+
+	// The database trigger should initialize the account balance.
+	var balanceCount int64
+	err = s.db.Table("ledger_account_balances").
+		Where("account_id = ?", account.ID).
+		Count(&balanceCount).Error
+
+	s.Require().NoError(err)
+	s.Require().Equal(int64(1), balanceCount)
+
+	var debitTotal string
+	var creditTotal string
+
+	err = s.db.Raw(`
+		SELECT debit_total_minor, credit_total_minor
+		FROM ledger_account_balances
+		WHERE account_id = ?
+	`, account.ID).Row().Scan(&debitTotal, &creditTotal)
+
+	s.Require().NoError(err)
+	s.Require().Equal("0", debitTotal)
+	s.Require().Equal("0", creditTotal)
+}
+
+func (s *RepositoryTestSuite) TestCreateRollsBackWalletWhenLedgerAccountCreationFails() {
+	ctx := context.Background()
+	userID := s.createUser()
+
+	// Force ledger account insertion to fail.
+	err := s.db.Exec(`
+		CREATE OR REPLACE FUNCTION reject_test_wallet_ledger_account()
+		RETURNS TRIGGER AS $$
+		BEGIN
+			RAISE EXCEPTION 'forced ledger account creation failure';
+		END;
+		$$ LANGUAGE plpgsql;
+	`).Error
+	s.Require().NoError(err)
+
+	err = s.db.Exec(`
+		CREATE TRIGGER trg_test_reject_wallet_ledger_account
+		BEFORE INSERT ON ledger_accounts
+		FOR EACH ROW
+		EXECUTE FUNCTION reject_test_wallet_ledger_account();
+	`).Error
+	s.Require().NoError(err)
+
+	defer func() {
+		s.Require().NoError(s.db.Exec(`
+			DROP TRIGGER IF EXISTS trg_test_reject_wallet_ledger_account
+			ON ledger_accounts;
+		`).Error)
+
+		s.Require().NoError(s.db.Exec(`
+			DROP FUNCTION IF EXISTS reject_test_wallet_ledger_account();
+		`).Error)
+	}()
+
+	wallet := model.Wallet{
+		UserID:   userID,
+		Currency: "NGN",
+	}
+
+	err = s.repo.Create(ctx, &wallet)
+
+	s.Require().Error(err)
+
+	// The wallet insert must have been rolled back too.
+	var walletCount int64
+	err = s.db.Model(&model.Wallet{}).
+		Where("user_id = ? AND currency = ?", userID, "NGN").
+		Count(&walletCount).Error
+
+	s.Require().NoError(err)
+	s.Require().Zero(walletCount)
 }
