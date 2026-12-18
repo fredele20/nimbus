@@ -3,6 +3,7 @@ package base
 import (
 	auditRepository "github.com/fredele20/nimbus/internal/modules/audit/repository"
 	authRepository "github.com/fredele20/nimbus/internal/modules/auth/repository"
+	ledgerRepository "github.com/fredele20/nimbus/internal/modules/ledger/repository"
 	userRepository "github.com/fredele20/nimbus/internal/modules/user/repository"
 	walletRepository "github.com/fredele20/nimbus/internal/modules/wallet/repository"
 )
@@ -21,4 +22,12 @@ func (b *base) WithAuditRepository() auditRepository.Repository {
 
 func (b *base) WithWalletRepository() walletRepository.Repository {
 	return walletRepository.New(b.db)
+}
+
+func (b *base) WithLedgerRepository() ledgerRepository.Repository {
+	return ledgerRepository.New(b.db)
+}
+
+func (b *base) WithLedgerPostingRepository() ledgerRepository.PostingRepository {
+	return ledgerRepository.NewPostingRepository(b.db)
 }

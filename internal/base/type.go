@@ -4,6 +4,7 @@ import (
 	"log/slog"
 
 	authController "github.com/fredele20/nimbus/internal/modules/auth/controller"
+	transferController "github.com/fredele20/nimbus/internal/modules/transfer/controller"
 	userController "github.com/fredele20/nimbus/internal/modules/user/controller"
 	walletController "github.com/fredele20/nimbus/internal/modules/wallet/controller"
 	"github.com/fredele20/nimbus/internal/platform/config"
@@ -17,7 +18,8 @@ type base struct {
 }
 
 type baseControllers struct {
-	AuthC   authController.ControllerInterface
-	UserC   userController.ControllerInterface
-	WalletC walletController.ControllerInterface
+	AuthC     authController.ControllerInterface
+	UserC     userController.ControllerInterface
+	WalletC   walletController.ControllerInterface
+	TransferC transferController.ControllerInterface
 }

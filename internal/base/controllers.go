@@ -2,6 +2,7 @@ package base
 
 import (
 	authController "github.com/fredele20/nimbus/internal/modules/auth/controller"
+	transferController "github.com/fredele20/nimbus/internal/modules/transfer/controller"
 	userController "github.com/fredele20/nimbus/internal/modules/user/controller"
 	walletController "github.com/fredele20/nimbus/internal/modules/wallet/controller"
 )
@@ -19,4 +20,8 @@ func (b *base) WithWalletController() walletController.ControllerInterface {
 		b.WithWalletService(),
 		b.WithAdminWalletService(),
 	)
+}
+
+func (b *base) WithTransferController() transferController.ControllerInterface {
+	return transferController.New(b.WithTransferService())
 }

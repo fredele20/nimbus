@@ -10,7 +10,7 @@ import (
 
 func RegisterRoutes(
 	router *gin.RouterGroup,
-	transferController controller.Controller,
+	transferController controller.ControllerInterface,
 	jwtSecret string,
 	db *gorm.DB,
 ) {

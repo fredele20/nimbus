@@ -18,11 +18,11 @@ type controller struct {
 	service transferService.Service
 }
 
-type Controller interface {
+type ControllerInterface interface {
 	Create(ctx *gin.Context)
 }
 
-func New(service transferService.Service) Controller {
+func New(service transferService.Service) ControllerInterface {
 	return &controller{
 		service: service,
 	}

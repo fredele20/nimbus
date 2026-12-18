@@ -5,6 +5,8 @@ import (
 	"github.com/fredele20/nimbus/internal/modules/auth/password"
 	authService "github.com/fredele20/nimbus/internal/modules/auth/service"
 	"github.com/fredele20/nimbus/internal/modules/auth/token"
+	ledgerService "github.com/fredele20/nimbus/internal/modules/ledger/service"
+	transferService "github.com/fredele20/nimbus/internal/modules/transfer/service"
 	userService "github.com/fredele20/nimbus/internal/modules/user/service"
 	walletService "github.com/fredele20/nimbus/internal/modules/wallet/service"
 )
@@ -42,4 +44,16 @@ func (b *base) WithPasswordHasher() password.PasswordHasher {
 
 func (b *base) WithTokenManager() token.TokenManager {
 	return token.New(b.conf.JWT.Secret)
+}
+
+func (b *base) WithLedgerService() ledgerService.Service {
+	return ledgerService.New(b.WithLedgerPostingRepository())
+}
+
+func (b *base) WithTransferService() transferService.Service {
+	return transferService.New(
+		b.WithWalletRepository(),
+		b.WithLedgerRepository(),
+		b.WithLedgerPostingRepository(),
+	)
 }

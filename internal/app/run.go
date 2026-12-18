@@ -12,6 +12,7 @@ import (
 
 	"github.com/fredele20/nimbus/internal/base"
 	"github.com/fredele20/nimbus/internal/modules/auth"
+	"github.com/fredele20/nimbus/internal/modules/transfer"
 	"github.com/fredele20/nimbus/internal/modules/user"
 	"github.com/fredele20/nimbus/internal/modules/wallet"
 	"github.com/fredele20/nimbus/internal/platform/cache"
@@ -118,4 +119,5 @@ func registerRoutes(db *gorm.DB, logger *slog.Logger, conf config.Config, r *gin
 	auth.RegisterRoutes(v1, appBase.AuthC, conf.JWT.Secret)
 	user.RegisterRoutes(v1, appBase.UserC, conf.JWT.Secret, db)
 	wallet.RegisterRoutes(v1, appBase.WalletC, conf.JWT.Secret, db)
+	transfer.RegisterRoutes(v1, appBase.TransferC, conf.JWT.Secret, db)
 }
