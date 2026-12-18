@@ -21,5 +21,6 @@ func RegisterRoutes(
 		authMiddleware.RequireActiveUser(),
 	)
 
+	transfers.GET("/lookup", transferController.Lookup)
 	transfers.POST("", transferController.Create)
 }

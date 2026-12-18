@@ -14,19 +14,67 @@ type AdminFreezeRequest struct {
 	Reason string `json:"reason" binding:"required"`
 }
 
+type FinancialInstitutionResponse struct {
+	Name        string `json:"name"`
+	Code        string `json:"code"`
+	CountryCode string `json:"country_code"`
+}
+
+type WalletAccountNumberResponse struct {
+	ID            string                       `json:"id"`
+	AccountNumber string                       `json:"account_number"`
+	AccountName   string                       `json:"account_name"`
+	Currency      string                       `json:"currency"`
+	AccountType   model.WalletAccountType      `json:"account_type"`
+	Status        model.WalletAccountStatus    `json:"status"`
+	IsPrimary     bool                         `json:"is_primary"`
+	Institution   FinancialInstitutionResponse `json:"institution"`
+	CreatedAt     time.Time                    `json:"created_at"`
+}
+
 type WalletResponse struct {
-	ID                string
-	UserID            string
-	Currency          string
-	Status            model.WalletStatus
-	RestrictionType   *model.RestrictionType
-	RestrictionReason *string
-	RestrictedAt      *time.Time
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                string                        `json:"id"`
+	UserID            string                        `json:"user_id"`
+	Currency          string                        `json:"currency"`
+	Status            model.WalletStatus            `json:"status"`
+	RestrictionType   *model.RestrictionType        `json:"restriction_type,omitempty"`
+	RestrictionReason *string                       `json:"restriction_reason,omitempty"`
+	RestrictedAt      *time.Time                    `json:"restricted_at,omitempty"`
+	AccountNumbers    []WalletAccountNumberResponse `json:"account_numbers"`
+	CreatedAt         time.Time                     `json:"created_at"`
+	UpdatedAt         time.Time                     `json:"updated_at"`
 }
 
 func FromWallet(w model.Wallet) WalletResponse {
+	accountNumbers := make(
+		[]WalletAccountNumberResponse,
+		0,
+		len(w.AccountNumbers),
+	)
+
+	for _, accountNumber := range w.AccountNumbers {
+		response := WalletAccountNumberResponse{
+			ID:            accountNumber.ID.String(),
+			AccountNumber: accountNumber.AccountNumber,
+			AccountName:   accountNumber.AccountName,
+			Currency:      accountNumber.Currency,
+			AccountType:   accountNumber.AccountType,
+			Status:        accountNumber.Status,
+			IsPrimary:     accountNumber.IsPrimary,
+			CreatedAt:     accountNumber.CreatedAt,
+		}
+
+		if accountNumber.Institution != nil {
+			response.Institution = FinancialInstitutionResponse{
+				Name:        accountNumber.Institution.Name,
+				Code:        accountNumber.Institution.Code,
+				CountryCode: accountNumber.Institution.CountryCode,
+			}
+		}
+
+		accountNumbers = append(accountNumbers, response)
+	}
+
 	return WalletResponse{
 		ID:                w.ID.String(),
 		UserID:            w.UserID.String(),
@@ -35,8 +83,9 @@ func FromWallet(w model.Wallet) WalletResponse {
 		RestrictionType:   w.RestrictionType,
 		RestrictionReason: w.RestrictionReason,
 		RestrictedAt:      w.RestrictedAt,
+		AccountNumbers:    accountNumbers,
 		CreatedAt:         w.CreatedAt,
-		UpdatedAt:         w.CreatedAt,
+		UpdatedAt:         w.UpdatedAt,
 	}
 }
 

@@ -2,13 +2,17 @@ package repository
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
+	"unicode/utf8"
 
 	auditModel "github.com/fredele20/nimbus/internal/modules/audit/model"
 	ledgerModel "github.com/fredele20/nimbus/internal/modules/ledger/model"
+	userModel "github.com/fredele20/nimbus/internal/modules/user/model"
 	"github.com/fredele20/nimbus/internal/modules/wallet/model"
 	"github.com/fredele20/nimbus/internal/platform/database"
 	"github.com/google/uuid"
@@ -44,6 +48,7 @@ type Repository interface {
 	FindByWalletID(ctx context.Context, walletID uuid.UUID) (model.Wallet, error)
 	FindByUserAndCurrency(ctx context.Context, userID uuid.UUID, currency string) (model.Wallet, error)
 	FindByUserID(ctx context.Context, userID uuid.UUID) ([]model.Wallet, error)
+	FindAccountNumberForLookup(ctx context.Context, countryCode, institutionCode, accountNumber string) (model.WalletAccountNumber, error)
 	ApplyRestriction(ctx context.Context, restrictionCommand RestrictionCommand) error
 }
 
@@ -65,6 +70,19 @@ func (r *repository) Create(ctx context.Context, wallet *model.Wallet) error {
 			return err
 		}
 
+		var user userModel.User
+		if err := tx.
+			Select("id", "first_name", "last_name").
+			First(&user, "id = ?", wallet.UserID).Error; err != nil {
+			return fmt.Errorf("find wallet owner: %w", err)
+		}
+
+		accountName := strings.TrimSpace(user.FirstName + " " + user.LastName)
+
+		if accountName == "" || utf8.RuneCountInString(accountName) > 150 {
+			return errors.New("wallet owner name is invalid for account provisioning")
+		}
+
 		// Every customer wallet gets one corresponding liability account
 		account := ledgerModel.Account{
 			WalletID:    &wallet.ID,
@@ -76,6 +94,45 @@ func (r *repository) Create(ctx context.Context, wallet *model.Wallet) error {
 			return fmt.Errorf("create wallet ledger account: %v", err)
 		}
 
+		var institution model.FinancialInstitution
+
+		if err := tx.
+			Where(
+				"country_code = ? AND code = ? AND status = ?",
+				"NG",
+				"NIMBUS",
+				model.InstitutionStatusActive,
+			).First(&institution).Error; err != nil {
+			return fmt.Errorf("find nimbus internal institution: %w", err)
+		}
+
+		accountNumber, err := generateInternalAccountNumber()
+		if err != nil {
+			return err
+		}
+
+		internalAccount := model.WalletAccountNumber{
+			WalletID:      wallet.ID,
+			InstitutionID: institution.ID,
+			AccountNumber: accountNumber,
+			AccountName:   accountName,
+			Currency:      wallet.Currency,
+			AccountType:   model.WalletAccountTypeInternal,
+			Status:        model.WalletAccountStatusActive,
+			IsPrimary:     true,
+			Metadata:      []byte("{}"),
+		}
+
+		if err := tx.Create(&internalAccount).Error; err != nil {
+			return fmt.Errorf("create wallet internal account number: %w", err)
+		}
+
+		if err := tx.
+			Preload("AccountNumbers.Institution").
+			First(wallet, "id = ?", wallet.ID).Error; err != nil {
+			return fmt.Errorf("load create wallet: %w", err)
+		}
+
 		return nil
 	})
 
@@ -83,15 +140,35 @@ func (r *repository) Create(ctx context.Context, wallet *model.Wallet) error {
 }
 
 func (r *repository) FindByID(ctx context.Context, walletID, userID uuid.UUID) (model.Wallet, error) {
-	return r.FindOne(ctx, "id = ? AND user_id = ?", walletID, userID)
+	var wallet model.Wallet
+
+	err := r.db.WithContext(ctx).
+		Preload("AccountNumbers.Institution").
+		Where("id = ? AND user_id = ?", walletID, userID).
+		First(&wallet).Error
+
+	return wallet, err
 }
 
 func (r *repository) FindByWalletID(ctx context.Context, walletID uuid.UUID) (model.Wallet, error) {
-	return r.FindOne(ctx, "id = ?", walletID)
+	var wallet model.Wallet
+
+	err := r.db.WithContext(ctx).
+		Preload("AccountNumbers.Institution").
+		First(&wallet, "id = ?", walletID).Error
+
+	return wallet, err
 }
 
 func (r *repository) FindByUserAndCurrency(ctx context.Context, userID uuid.UUID, currency string) (model.Wallet, error) {
-	return r.FindOne(ctx, "user_id = ? AND currency = ?", userID, currency)
+	var wallet model.Wallet
+
+	err := r.db.WithContext(ctx).
+		Preload("AccountNumbers.Institution").
+		Where("user_id = ? AND currency = ?", userID, currency).
+		First(&wallet).Error
+
+	return wallet, err
 }
 
 func (r *repository) FindByUserID(ctx context.Context, userID uuid.UUID) ([]model.Wallet, error) {
@@ -107,6 +184,36 @@ func (r *repository) FindByUserID(ctx context.Context, userID uuid.UUID) ([]mode
 	}
 
 	return wallets, nil
+}
+
+func (r *repository) FindAccountNumberForLookup(ctx context.Context, countryCode, institutionCode, accountNumber string) (model.WalletAccountNumber, error) {
+	var account model.WalletAccountNumber
+
+	err := r.db.WithContext(ctx).
+		Model(&model.WalletAccountNumber{}).
+		Select("wallet_account_numbers.*").
+		Joins(`
+				JOIN financial_institutions
+					ON financial_institutions.id = wallet_account_numbers.institution_id
+			`).
+		Joins(`
+				JOIN wallets
+					ON wallets.id = wallet_account_numbers.wallet_id
+					AND wallets.currency = wallet_account_numbers.currency
+			`).
+		Where("financial_institutions.country_code = ? AND financial_institutions.code = ?",
+			countryCode,
+			institutionCode,
+		).
+		Where("wallet_account_numbers.account_number = ?", accountNumber).
+		Where("wallet_account_numbers.status = ?", model.WalletAccountStatusActive).
+		Where("financial_institutions.status = ?", model.InstitutionStatusActive).
+		Where("wallets.status = ?", "active").
+		Where("wallets.deleted_at IS NULL").
+		Preload("Institution").
+		First(&account).Error
+
+	return account, err
 }
 
 func (r *repository) ApplyRestriction(ctx context.Context, restrictionCommand RestrictionCommand) error {
@@ -252,4 +359,15 @@ func restrictionUpdate(restrictionCmd RestrictionCommand) (string, []any, error)
 	default:
 		return "", nil, ErrInvalidAction
 	}
+}
+
+func generateInternalAccountNumber() (string, error) {
+	limit := big.NewInt(10_000_000_000)
+
+	number, err := rand.Int(rand.Reader, limit)
+	if err != nil {
+		return "", fmt.Errorf("generate internal account number: %w", err)
+	}
+
+	return fmt.Sprintf("%010d", number.Int64()), nil
 }

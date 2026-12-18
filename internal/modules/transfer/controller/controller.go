@@ -20,12 +20,39 @@ type controller struct {
 
 type ControllerInterface interface {
 	Create(ctx *gin.Context)
+	Lookup(ctx *gin.Context)
 }
 
 func New(service transferService.Service) ControllerInterface {
 	return &controller{
 		service: service,
 	}
+}
+
+func (c *controller) Lookup(ctx *gin.Context) {
+	var request transferDTO.LookupAccountRequest
+
+	if err := validation.Validate(ctx, &request); err != nil {
+		response.JsonBadRequestResponse(ctx, "invalid account lookup request")
+		return
+	}
+
+	result, err := c.service.Lookup(ctx.Request.Context(), request)
+	if err != nil {
+		switch {
+		case errors.Is(err, transferService.ErrInvalidAccountLookup):
+			response.JsonBadRequestResponse(ctx, err.Error())
+
+		case errors.Is(err, transferService.ErrRecipientAccountNotFound):
+			response.JsonNotFoundErrorResponse(ctx, err.Error())
+
+		default:
+			response.JsonErrorResponse(ctx, "account lookup could not be completed")
+		}
+		return
+	}
+
+	response.JsonSuccessResponse(ctx, result, "successfully fetch account details")
 }
 
 func (c *controller) Create(ctx *gin.Context) {
@@ -36,7 +63,7 @@ func (c *controller) Create(ctx *gin.Context) {
 	}
 
 	var request transferDTO.CreateTransferRequest
-	if err := validation.Validate(ctx, request); err != nil {
+	if err := validation.Validate(ctx, &request); err != nil {
 		response.JsonBadRequestResponse(ctx, err.Error())
 		return
 	}

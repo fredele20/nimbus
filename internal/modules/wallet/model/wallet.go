@@ -30,10 +30,11 @@ type Wallet struct {
 	Currency string       `gorm:"size:3;not null;uniqueIndex:uq_wallets_user_currency,priority:2" json:"currency"`
 	Status   WalletStatus `gorm:"size:20;not null;default:active;index" json:"status"`
 
-	RestrictionType   *RestrictionType `gorm:"column:restriction_type;size:20" json:"restriction_type,omitempty"`
-	RestrictionReason *string          `gorm:"column:restriction_reason;type:text" json:"restriction_reason,omitempty"`
-	RestrictedBy      *uuid.UUID       `gorm:"column:restricted_by;type:uuid" json:"restricted_by,omitempty"`
-	RestrictedAt      *time.Time       `gorm:"column:restricted_at;type:timestamptz" json:"restricted_at,omitempty"`
+	RestrictionType   *RestrictionType      `gorm:"column:restriction_type;size:20" json:"restriction_type,omitempty"`
+	RestrictionReason *string               `gorm:"column:restriction_reason;type:text" json:"restriction_reason,omitempty"`
+	RestrictedBy      *uuid.UUID            `gorm:"column:restricted_by;type:uuid" json:"restricted_by,omitempty"`
+	RestrictedAt      *time.Time            `gorm:"column:restricted_at;type:timestamptz" json:"restricted_at,omitempty"`
+	AccountNumbers    []WalletAccountNumber `gorm:"foreignKey:WalletID" json:"account_numbers,omitempty"`
 }
 
 func (w *Wallet) BeforeCreate(_ *gorm.DB) error {
