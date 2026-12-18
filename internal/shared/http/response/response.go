@@ -60,3 +60,8 @@ func JsonStatusErrorResponse(ctx *gin.Context, status int, message string) {
 	response := Response{Message: message, Status: status}
 	JsonResponse(ctx, &response)
 }
+
+func JsonBadRequestResponse(ctx *gin.Context, message string) {
+	response := Response{Message: message, Status: http.StatusBadRequest, Success: false}
+	JsonResponse(ctx, &response)
+}
