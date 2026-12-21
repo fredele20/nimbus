@@ -10,7 +10,6 @@ import (
 )
 
 type CreateTransferRequest struct {
-	SourceWalletID  uuid.UUID `json:"source_wallet_id" binding:"required"`
 	CountryCode     string    `json:"country_code" binding:"required,len=2"`
 	InstitutionCode string    `json:"institution_code" binding:"required,max=30"`
 	AccountNumber   string    `json:"account_number" binding:"required,max=34"`

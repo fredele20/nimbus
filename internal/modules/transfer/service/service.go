@@ -90,7 +90,6 @@ func (s *service) Create(ctx context.Context, userID uuid.UUID, request transfer
 	request.AccountNumber = strings.TrimSpace(request.AccountNumber)
 
 	if userID == uuid.Nil ||
-		request.SourceWalletID == uuid.Nil ||
 		!validCountryCode(request.CountryCode) ||
 		request.InstitutionCode == "" ||
 		utf8.RuneCountInString(request.InstitutionCode) > 30 ||
@@ -100,11 +99,6 @@ func (s *service) Create(ctx context.Context, userID uuid.UUID, request transfer
 		request.IdempotencyKey == "" ||
 		utf8.RuneCountInString(request.IdempotencyKey) > 255 {
 		return transferDTO.TransferResponse{}, ErrInvalidTransfer
-	}
-
-	sourceWallet, err := s.walletRepo.FindByID(ctx, request.SourceWalletID, userID)
-	if err != nil {
-		return transferDTO.TransferResponse{}, ErrSourceWalletNotFound
 	}
 
 	recipientAccountNumber, err := s.walletRepo.FindAccountNumberForLookup(ctx, request.CountryCode, request.InstitutionCode, request.AccountNumber)
@@ -128,13 +122,21 @@ func (s *service) Create(ctx context.Context, userID uuid.UUID, request transfer
 		return transferDTO.TransferResponse{}, ErrRecipientNotFound
 	}
 
-	if sourceWallet.ID == recipientWallet.ID {
-		return transferDTO.TransferResponse{}, ErrSameWallet
+	if recipientAccountNumber.Currency != recipientWallet.Currency {
+		return transferDTO.TransferResponse{}, ErrCurrencyMismatch
 	}
 
-	if sourceWallet.Currency != recipientWallet.Currency ||
-		recipientAccountNumber.Currency != recipientWallet.Currency {
-		return transferDTO.TransferResponse{}, ErrCurrencyMismatch
+	sourceWallet, err := s.walletRepo.FindByUserAndCurrency(ctx, userID, recipientWallet.Currency)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return transferDTO.TransferResponse{}, ErrSourceWalletNotFound
+		}
+
+		return transferDTO.TransferResponse{}, err
+	}
+
+	if sourceWallet.ID == recipientWallet.ID {
+		return transferDTO.TransferResponse{}, ErrSameWallet
 	}
 
 	sourceLedgerAccount, err := s.ledgerRepo.FindAccountByWalletID(ctx, sourceWallet.ID)
