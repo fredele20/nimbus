@@ -1,0 +1,47 @@
+INSERT INTO ledger_accounts (
+    id,
+    code,
+    account_type,
+    currency,
+    status,
+    created_at,
+    updated_at
+)
+VALUES
+    (
+        gen_random_uuid(),
+        'SANDBOX_FUNDING_EXPENSE_NGN',
+        'expense',
+        'NGN',
+        'active',
+        NOW(),
+        NOW()
+    ),
+    (
+        gen_random_uuid(),
+        'SANDBOX_FUNDING_EXPENSE_USD',
+        'expense',
+        'USD',
+        'active',
+        NOW(),
+        NOW()
+    ),
+    (
+        gen_random_uuid(),
+        'SANDBOX_FUNDING_EXPENSE_GBP',
+        'expense',
+        'GBP',
+        'active',
+        NOW(),
+        NOW()
+    ),
+    (
+        gen_random_uuid(),
+        'SANDBOX_FUNDING_EXPENSE_EUR',
+        'expense',
+        'EUR',
+        'active',
+        NOW(),
+        NOW()
+    )
+ON CONFLICT (code) DO NOTHING;

@@ -98,3 +98,21 @@ func FromWallets(wallets []model.Wallet) []WalletResponse {
 
 	return result
 }
+
+type FundWalletRequest struct {
+	Currency       string `json:"currency" binding:"required,len=3"`
+	AmountMinor    int64  `json:"amount_minor" binding:"required,gt=0"`
+	IdempotencyKey string `json:"idempotency_key" binding:"required,min=1,max=180"`
+}
+
+type FundWallentResponse struct {
+	Simulated     bool      `json:"simulated"`
+	FundingType   string    `json:"funding_type"`
+	WalletID      string    `json:"wallet_id"`
+	TransactionID string    `json:"transaction_id"`
+	AmountMinor   int64     `json:"amount_minor"`
+	Currency      string    `json:"currency"`
+	Status        string    `json:"status"`
+	PostedAt      time.Time `json:"posted_at"`
+	Replayed      bool      `json:"replayed"`
+}

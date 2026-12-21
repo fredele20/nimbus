@@ -30,6 +30,7 @@ type Repository interface {
 	FindEntriesByTransactionID(ctx context.Context, transactionID uuid.UUID) ([]model.Entry, error)
 	FindAccountBalance(ctx context.Context, accountID uuid.UUID) (model.AccountBalance, error)
 	FindWalletBalance(ctx context.Context, walletID, userID uuid.UUID) (model.WalletBalance, error)
+	FindAccountByCode(ctx context.Context, code string) (model.Account, error)
 }
 
 type repository struct {
@@ -203,4 +204,14 @@ func (r *repository) FindWalletBalance(ctx context.Context, walletID, userID uui
 	}
 
 	return balance, nil
+}
+
+func (r *repository) FindAccountByCode(ctx context.Context, code string) (model.Account, error) {
+	code = strings.TrimSpace(code)
+
+	if code == "" {
+		return model.Account{}, ErrInvalidAccount
+	}
+
+	return r.accounts.FindOne(ctx, "code = ?", code)
 }
