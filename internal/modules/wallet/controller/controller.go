@@ -6,7 +6,6 @@ import (
 
 	authCtx "github.com/fredele20/nimbus/internal/modules/auth/context"
 	"github.com/fredele20/nimbus/internal/modules/wallet/dto"
-	"github.com/fredele20/nimbus/internal/modules/wallet/repository"
 	"github.com/fredele20/nimbus/internal/modules/wallet/service"
 	"github.com/fredele20/nimbus/internal/shared/http/response"
 	"github.com/fredele20/nimbus/internal/shared/validation"
@@ -23,21 +22,24 @@ type ControllerInterface interface {
 	Unfreeze(*gin.Context)
 	AdminFreeze(*gin.Context)
 	AdminUnfreeze(*gin.Context)
+	Fund(*gin.Context)
 }
 
 type controller struct {
-	service      service.Service
-	adminService service.AdminService
-	repository   repository.Repository
+	service        service.Service
+	adminService   service.AdminService
+	fundingService service.FundingInterface
 }
 
 func New(
 	walletService service.Service,
 	adminService service.AdminService,
+	fundingService service.FundingInterface,
 ) ControllerInterface {
 	return &controller{
-		service:      walletService,
-		adminService: adminService,
+		service:        walletService,
+		adminService:   adminService,
+		fundingService: fundingService,
 	}
 }
 
@@ -151,6 +153,32 @@ func (c *controller) AdminUnfreeze(ctx *gin.Context) {
 	response.JsonSuccessResponse(ctx, nil, "admin unfreeze account successful")
 }
 
+func (c *controller) Fund(ctx *gin.Context) {
+	userID, ok := authenticatedUserID(ctx)
+	if !ok {
+		return
+	}
+
+	var req dto.FundWalletRequest
+	if err := validation.Validate(ctx, &req); err != nil {
+		response.JsonErrorResponse(ctx, err.Error())
+		return
+	}
+
+	result, err := c.fundingService.Fund(ctx.Request.Context(), userID, req)
+	if err != nil {
+		writeError(ctx, err)
+		return
+	}
+
+	if result.Replayed {
+		response.JsonSuccessResponse(ctx, result, "sandbox wallet funding already processed")
+		return
+	}
+
+	response.JsonCreatedResponse(ctx, result, "sandbox wallet funding successful")
+}
+
 func (c *controller) ownerRestriction(ctx *gin.Context, freeze bool) {
 	userID, ok := authenticatedUserID(ctx)
 	if !ok {
@@ -168,7 +196,7 @@ func (c *controller) ownerRestriction(ctx *gin.Context, freeze bool) {
 	if freeze {
 		err = c.service.FreezeOwnWallet(ctx.Request.Context(), walletID, userID)
 		message = "wallet frozen successfully"
-	} else {	
+	} else {
 		err = c.service.UnfreezeOwnWallet(ctx.Request.Context(), walletID, userID)
 		message = "wallet unfrozen successfully"
 	}
@@ -218,6 +246,14 @@ func writeError(c *gin.Context, err error) {
 
 	case errors.Is(err, service.ErrWalletAccessDenied):
 		response.JsonStatusErrorResponse(c, http.StatusForbidden, "forbidden")
+
+	case errors.Is(err, service.ErrInvalidFundingRequest),
+		errors.Is(err, service.ErrInvalidFundingAmount):
+		response.JsonErrorResponse(c, err.Error())
+
+	case errors.Is(err, service.ErrWalletNotActive),
+		errors.Is(err, service.ErrFundingIdempotencyConflict):
+		response.JsonStatusErrorResponse(c, http.StatusConflict, err.Error())
 
 	default:
 		response.JsonStatusErrorResponse(c, http.StatusInternalServerError, "something went wrong")

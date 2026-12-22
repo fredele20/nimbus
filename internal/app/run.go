@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -118,6 +119,6 @@ func registerRoutes(db *gorm.DB, logger *slog.Logger, conf config.Config, r *gin
 
 	auth.RegisterRoutes(v1, appBase.AuthC, conf.JWT.Secret)
 	user.RegisterRoutes(v1, appBase.UserC, conf.JWT.Secret, db)
-	wallet.RegisterRoutes(v1, appBase.WalletC, conf.JWT.Secret, db)
+	wallet.RegisterRoutes(v1, appBase.WalletC, conf.JWT.Secret, db, strings.EqualFold(conf.App.Env, "development"))
 	transfer.RegisterRoutes(v1, appBase.TransferC, conf.JWT.Secret, db)
 }

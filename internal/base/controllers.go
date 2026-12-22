@@ -19,6 +19,7 @@ func (b *base) WithWalletController() walletController.ControllerInterface {
 	return walletController.New(
 		b.WithWalletService(),
 		b.WithAdminWalletService(),
+		b.WithWalletFundingService(),
 	)
 }
 

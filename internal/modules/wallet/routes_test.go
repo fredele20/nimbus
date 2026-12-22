@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/fredele20/nimbus/internal/modules/auth/token"
+	ledgerRepository "github.com/fredele20/nimbus/internal/modules/ledger/repository"
+	ledgerService "github.com/fredele20/nimbus/internal/modules/ledger/service"
 	"github.com/fredele20/nimbus/internal/modules/wallet"
 	"github.com/fredele20/nimbus/internal/modules/wallet/controller"
 	"github.com/fredele20/nimbus/internal/modules/wallet/model"
@@ -35,6 +37,8 @@ func newWalletHTTPTest(t *testing.T) *walletHTTPTest {
 	db := testdb.NewPostgres(t)
 	repo := repository.New(db)
 
+	ledgerService := ledgerService.New(ledgerRepository.NewPostingRepository(db))
+
 	gin.SetMode(gin.TestMode)
 
 	router := gin.New()
@@ -43,6 +47,7 @@ func newWalletHTTPTest(t *testing.T) *walletHTTPTest {
 	walletController := controller.New(
 		service.New(repo),
 		service.NewAdmin(repo),
+		service.NewFunding(repo, ledgerRepository.New(db), ledgerService),
 	)
 
 	wallet.RegisterRoutes(
@@ -50,6 +55,7 @@ func newWalletHTTPTest(t *testing.T) *walletHTTPTest {
 		walletController,
 		testJWTSecret,
 		db,
+		false,
 	)
 
 	return &walletHTTPTest{

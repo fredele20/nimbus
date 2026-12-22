@@ -57,3 +57,11 @@ func (b *base) WithTransferService() transferService.Service {
 		b.WithLedgerPostingRepository(),
 	)
 }
+
+func (b *base) WithWalletFundingService() walletService.FundingInterface {
+	return walletService.NewFunding(
+		b.WithWalletRepository(),
+		b.WithLedgerRepository(),
+		b.WithLedgerService(),
+	)
+}
