@@ -28,7 +28,7 @@ func New(db *gorm.DB) Repository {
 type transactionRow struct {
 	ID        uuid.UUID  `gorm:"column:id"`
 	Type      string     `gorm:"column:transaction_type"`
-	Staus     string     `gorm:"column:status"`
+	Status    string     `gorm:"column:status"`
 	Reference *string    `gorm:"column:reference"`
 	PostedAt  *time.Time `gorm:"column:posted_at"`
 }
@@ -57,7 +57,7 @@ func (r *repository) List(ctx context.Context, userID uuid.UUID, filter dto.List
 	if err := r.ownedTransactionsQuery(ctx, userID, filter).
 		Select(`
 			t.id AS id,
-			.transaction_type AS transaction_type,
+			t.transaction_type AS transaction_type,
 			t.status AS status,
 			t.reference AS reference,
 			t.posted_at AS posted_at
@@ -78,7 +78,7 @@ func (r *repository) List(ctx context.Context, userID uuid.UUID, filter dto.List
 		transactions = append(transactions, dto.Transaction{
 			ID:        row.ID,
 			Type:      row.Type,
-			Status:    row.Staus,
+			Status:    row.Status,
 			Reference: row.Reference,
 			PostedAt:  row.PostedAt,
 			Movement:  []dto.Movement{},
@@ -133,7 +133,7 @@ func (r *repository) FindByID(ctx context.Context, userID, transactionID uuid.UU
 	return dto.Transaction{
 		ID:        row.ID,
 		Type:      row.Type,
-		Status:    row.Staus,
+		Status:    row.Status,
 		Reference: row.Reference,
 		PostedAt:  row.PostedAt,
 		Movement:  movements[row.ID],
@@ -192,7 +192,7 @@ func (r *repository) findMovements(ctx context.Context, userID uuid.UUID, transa
 			`).
 		Joins(`
 			INNER JOIN ledger_accounts AS a
-				ON a.id = a.account_id
+				ON a.id = e.account_id
 			`).
 		Joins(`
 			INNER JOIN wallets AS w

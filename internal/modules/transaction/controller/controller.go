@@ -7,6 +7,7 @@ import (
 
 	"github.com/fredele20/nimbus/internal/modules/auth/context"
 	"github.com/fredele20/nimbus/internal/modules/transaction/dto"
+	"github.com/fredele20/nimbus/internal/modules/transaction/repository"
 	"github.com/fredele20/nimbus/internal/modules/transaction/service"
 	"github.com/fredele20/nimbus/internal/shared/http/response"
 	"github.com/fredele20/nimbus/internal/shared/utils"
@@ -53,6 +54,7 @@ func (c *controller) List(ctx *gin.Context) {
 		offset, err := parseIntegerQuery(ctx.Query("offset"))
 		if err != nil {
 			response.JsonBadRequestResponse(ctx, "invalid offset")
+			return
 		}
 
 		filter.Offset = offset
@@ -77,9 +79,10 @@ func (c *controller) List(ctx *gin.Context) {
 	if err != nil {
 		if errors.Is(err, service.ErrInvalidFilter) {
 			response.JsonBadRequestResponse(ctx, err.Error())
+			return
 		}
 
-		response.JsonStatusErrorResponse(ctx, http.StatusUnprocessableEntity, "could not retrieve transactions")
+		response.JsonStatusErrorResponse(ctx, http.StatusInternalServerError, "could not retrieve transactions")
 		return
 	}
 
@@ -102,7 +105,20 @@ func (c *controller) FindByID(ctx *gin.Context) {
 
 	res, err := c.service.FindByID(ctx.Request.Context(), userID, transactionID)
 	if err != nil {
-		response.JsonBadRequestResponse(ctx, err.Error())
+		switch {
+		case errors.Is(err, repository.ErrTransactionNotFound):
+			response.JsonNotFoundErrorResponse(ctx, "transaction not found")
+
+		case errors.Is(err, service.ErrInvalidFilter):
+			response.JsonBadRequestResponse(ctx, err.Error())
+
+		default:
+			response.JsonStatusErrorResponse(
+				ctx,
+				http.StatusInternalServerError,
+				"could not retrieve transaction",
+			)
+		}
 		return
 	}
 

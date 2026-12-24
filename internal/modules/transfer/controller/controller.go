@@ -102,30 +102,3 @@ func (c *controller) Create(ctx *gin.Context) {
 
 	response.JsonCreatedResponse(ctx, result, "transfer completed successfully")
 }
-
-func writeLedgerError(ctx *gin.Context, err error) {
-	switch {
-	case errors.Is(err, ledgerPostingRepository.ErrInsufficientFunds):
-		response.JsonStatusErrorResponse(ctx, http.StatusConflict, "insufficient funds")
-
-	case errors.Is(err, ledgerPostingRepository.ErrWalletUnavailable),
-		errors.Is(err, ledgerPostingRepository.ErrLedgerAccountInactive):
-		response.JsonStatusErrorResponse(ctx, http.StatusConflict, "wallet or ledger account is unavailable")
-
-	case errors.Is(err, ledgerPostingRepository.ErrIdempotencyConflict):
-		response.JsonStatusErrorResponse(ctx, http.StatusConflict, "idempotency key was already used for a different transfer")
-
-	case errors.Is(err, ledgerPostingRepository.ErrTransactionNotPosted),
-		errors.Is(err, ledgerPostingRepository.ErrPostingFailed):
-		response.JsonStatusErrorResponse(ctx, http.StatusConflict, "transfer could not be posted")
-
-	case errors.Is(err, ledgerPostingRepository.ErrLedgerAccountNotFound):
-		response.JsonStatusErrorResponse(ctx, http.StatusConflict, "wallet ledger account was not found")
-
-	case errors.Is(err, ledgerPostingRepository.ErrAccountCurrencyMismatch):
-		response.JsonStatusErrorResponse(ctx, http.StatusUnprocessableEntity, "ledger account currency mismatch")
-
-	default:
-		response.JsonErrorResponse(ctx, "transfer could not be completed")
-	}
-}

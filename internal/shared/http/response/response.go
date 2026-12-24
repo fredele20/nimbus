@@ -31,7 +31,7 @@ func JsonResponse(ctx *gin.Context, r *Response) {
 	r.DefaultResponse()
 
 	status := r.Status
-	response := gin.H{"succes": r.Success, "message": r.Message, "data": r.Data}
+	response := gin.H{"success": r.Success, "message": r.Message, "data": r.Data}
 
 	ctx.JSON(status, response)
 }
