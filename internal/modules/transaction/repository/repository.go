@@ -192,7 +192,7 @@ func (r *repository) findMovements(ctx context.Context, userID uuid.UUID, transa
 			`).
 		Joins(`
 			INNER JOIN ledger_accounts AS a
-				ON w.id = a.wallet_id
+				ON a.id = a.account_id
 			`).
 		Joins(`
 			INNER JOIN wallets AS w

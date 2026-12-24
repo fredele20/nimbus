@@ -22,6 +22,7 @@ func (b *base) LoadController() baseControllers {
 	bc.UserC = b.WithUserController()
 	bc.WalletC = b.WithWalletController()
 	bc.TransferC = b.WithTransferController()
+	bc.TransactionC = b.WithTransactionController()
 
 	return bc
 }

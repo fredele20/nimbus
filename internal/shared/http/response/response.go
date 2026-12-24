@@ -65,3 +65,8 @@ func JsonBadRequestResponse(ctx *gin.Context, message string) {
 	response := Response{Message: message, Status: http.StatusBadRequest, Success: false}
 	JsonResponse(ctx, &response)
 }
+
+func JsonUnauthenticatedUserResponse(ctx *gin.Context, message string) {
+	response := Response{Message: message, Status: 401, Success: false}
+	JsonResponse(ctx, &response)
+}

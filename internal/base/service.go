@@ -6,6 +6,7 @@ import (
 	authService "github.com/fredele20/nimbus/internal/modules/auth/service"
 	"github.com/fredele20/nimbus/internal/modules/auth/token"
 	ledgerService "github.com/fredele20/nimbus/internal/modules/ledger/service"
+	transactionService "github.com/fredele20/nimbus/internal/modules/transaction/service"
 	transferService "github.com/fredele20/nimbus/internal/modules/transfer/service"
 	userService "github.com/fredele20/nimbus/internal/modules/user/service"
 	walletService "github.com/fredele20/nimbus/internal/modules/wallet/service"
@@ -64,4 +65,8 @@ func (b *base) WithWalletFundingService() walletService.FundingInterface {
 		b.WithLedgerRepository(),
 		b.WithLedgerService(),
 	)
+}
+
+func (b *base) WithTransactionService() transactionService.Service {
+	return transactionService.New(b.WithTransactionRepository())
 }

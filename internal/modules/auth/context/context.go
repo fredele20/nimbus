@@ -13,7 +13,7 @@ const (
 	UserKey   = "authenticated_user"
 )
 
-var ErrUserNotFound = errors.New("user not found")
+var ErrUserNotFound = errors.New("unauthenticated user")
 
 func UserIDFromContext(c *gin.Context) (uuid.UUID, error) {
 	userID, err := uuid.Parse(c.GetString(UserIDKey))
